@@ -1,0 +1,91 @@
+import { z } from "zod";
+
+import { apiClient } from "@/lib/api/client";
+import { mutationResponseSchema, parseApiList } from "@/lib/api/schemas";
+
+export const productAttributeSchema = z
+  .preprocess((value) => {
+    if (value && typeof value === "object") {
+      const record = value as { id?: unknown; _id?: unknown };
+      return { ...record, id: record.id ?? record._id };
+    }
+    return value;
+  }, z.object({
+    id: z.union([z.string(), z.number()]).transform(String),
+    _id: z.union([z.string(), z.number()]).transform(String).optional(),
+    name: z.string().catch("Unnamed attribute"),
+    value: z.string().catch(""),
+    type: z.enum(["packaging", "quality", "category"]).catch("packaging"),
+    isActive: z.boolean().catch(true),
+    defaultQuantity: z.number().nullable().optional().catch(undefined),
+  }).passthrough());
+
+export const productAttributeInputSchema = z.object({
+  name: z.string().min(2, "Attribute name is required."),
+  value: z.string().optional(),
+  type: z.enum(["packaging", "quality", "category"]),
+  isActive: z.boolean().default(true),
+  defaultQuantity: z.coerce.number().min(0).optional().or(z.literal("")),
+});
+
+export type ProductAttribute = z.infer<typeof productAttributeSchema>;
+export type ProductAttributeInput = z.infer<typeof productAttributeInputSchema>;
+
+function toAttributeDto(payload: Partial<ProductAttributeInput>) {
+  const { defaultQuantity, name, value, type, ...rest } = payload;
+  const shouldSendQuantity = type === "packaging";
+  const generatedValue =
+    value?.trim() ||
+    generateAttributeValue(
+      shouldSendQuantity && defaultQuantity !== "" && defaultQuantity !== undefined
+        ? `${name ?? ""}_${defaultQuantity}`
+        : name,
+    );
+
+  return {
+    ...rest,
+    ...(name === undefined ? {} : { name }),
+    ...(generatedValue === undefined ? {} : { value: generatedValue }),
+    ...(type === undefined ? {} : { type }),
+    ...(!shouldSendQuantity || defaultQuantity === "" || defaultQuantity === undefined
+      ? {}
+      : { defaultQuantity }),
+  };
+}
+
+function generateAttributeValue(name?: string) {
+  const value = name
+    ?.trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+
+  return value || undefined;
+}
+
+export const productAttributesEndpoint = {
+  async list() {
+    const response = await apiClient.get<unknown>("/product-attributes");
+    return parseApiList(productAttributeSchema, response);
+  },
+  async create(payload: ProductAttributeInput) {
+    const response = await apiClient.post<unknown, ReturnType<typeof toAttributeDto>>(
+      "/product-attributes",
+      toAttributeDto(payload),
+    );
+    return mutationResponseSchema.passthrough().parse(response);
+  },
+  async update(id: string, payload: Partial<ProductAttributeInput>) {
+    const response = await apiClient.put<unknown, ReturnType<typeof toAttributeDto>>(
+      `/product-attributes/${encodeURIComponent(id)}`,
+      toAttributeDto(payload),
+    );
+    return mutationResponseSchema.passthrough().parse(response);
+  },
+  async remove(id: string) {
+    const response = await apiClient.delete<unknown>(
+      `/product-attributes/${encodeURIComponent(id)}`,
+    );
+    return mutationResponseSchema.passthrough().parse(response);
+  },
+};

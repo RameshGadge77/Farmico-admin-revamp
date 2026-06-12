@@ -1,0 +1,146 @@
+import { z } from "zod";
+
+import { apiClient } from "@/lib/api/client";
+import { mutationResponseSchema, parseApiList } from "@/lib/api/schemas";
+
+export const productSchema = z
+  .preprocess((value) => {
+    if (value && typeof value === "object") {
+      const record = value as { id?: unknown; _id?: unknown };
+      return { ...record, id: record.id ?? record._id };
+    }
+    return value;
+  }, z.object({
+    id: z.union([z.string(), z.number()]).transform(String),
+    _id: z.union([z.string(), z.number()]).transform(String).optional(),
+    name: z.string().catch("Unnamed product"),
+    description: z.string().optional().catch(undefined),
+    commodity: z.unknown().optional(),
+    packagingUnit: z.unknown().optional(),
+    category: z.unknown().optional(),
+    qualityType: z.unknown().optional(),
+    lowestTradeableUnit: z.number().catch(1),
+  }).passthrough());
+
+export const productInputSchema = z.object({
+  commodity: z.string().min(1, "Commodity ID is required."),
+  packagingUnit: z.string().min(1, "Packaging unit attribute ID is required."),
+  category: z.string().min(1, "Category attribute ID is required."),
+  qualityType: z.string().min(1, "Quality type attribute ID is required."),
+  lowestTradeableUnit: z.coerce.number().min(1, "Lowest tradeable unit is required."),
+  description: z.string().optional(),
+});
+
+export const skuSchema = z
+  .preprocess((value) => {
+    if (value && typeof value === "object") {
+      const record = value as { id?: unknown; _id?: unknown };
+      return { ...record, id: record.id ?? record._id };
+    }
+    return value;
+  }, z.object({
+    id: z.union([z.string(), z.number()]).transform(String),
+    _id: z.union([z.string(), z.number()]).transform(String).optional(),
+    skuId: z.string().catch(""),
+    receiptId: z.string().catch(""),
+    productId: z.unknown().optional(),
+    storageUnit: z.unknown().optional(),
+    brandName: z.string().optional().catch(undefined),
+    bestBefore: z.string().optional().catch(undefined),
+    status: z.string().catch("active"),
+  }).passthrough())
+  .transform((value) => ({
+    ...value,
+    sku: value.skuId,
+    product: typeof value.productId === "object" && value.productId
+      ? String((value.productId as { name?: unknown }).name ?? "")
+      : String(value.productId ?? ""),
+    unit: typeof value.storageUnit === "object" && value.storageUnit
+      ? String(
+          (value.storageUnit as { storeId?: unknown; name?: unknown }).name ??
+            (value.storageUnit as { storeId?: unknown }).storeId ??
+            (value.storageUnit as { address?: { city?: unknown } }).address?.city ??
+            "",
+        )
+      : String(value.storageUnit ?? ""),
+  }));
+
+export const skuInputSchema = z.object({
+  receiptId: z.string().min(1, "Receipt ID is required."),
+  productId: z.string().min(1, "Product ID is required."),
+  storageUnit: z.string().min(1, "Storage unit ID is required."),
+  bestBefore: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Choose a valid expiry date.")
+    .optional()
+    .or(z.literal("")),
+  brandName: z.string().optional(),
+});
+
+export type Product = z.infer<typeof productSchema>;
+export type ProductInput = z.infer<typeof productInputSchema>;
+export type Sku = z.infer<typeof skuSchema>;
+export type SkuInput = z.infer<typeof skuInputSchema>;
+
+function toProductDto(payload: Partial<ProductInput>) {
+  return payload;
+}
+
+function toSkuDto(payload: SkuInput) {
+  const { bestBefore, ...rest } = payload;
+
+  return {
+    ...rest,
+    ...(bestBefore ? { bestBefore } : {}),
+  };
+}
+
+export const productsEndpoint = {
+  async list() {
+    const response = await apiClient.get<unknown>("/products");
+    return parseApiList(productSchema, response);
+  },
+  async create(payload: ProductInput) {
+    const response = await apiClient.post<unknown, ReturnType<typeof toProductDto>>(
+      "/products",
+      toProductDto(payload),
+    );
+    return mutationResponseSchema.passthrough().parse(response);
+  },
+  async update(id: string, payload: Partial<ProductInput>) {
+    const response = await apiClient.put<unknown, ReturnType<typeof toProductDto>>(
+      `/products/${encodeURIComponent(id)}`,
+      toProductDto(payload),
+    );
+    return mutationResponseSchema.passthrough().parse(response);
+  },
+  async remove(id: string) {
+    const response = await apiClient.delete<unknown>(`/products/${encodeURIComponent(id)}`);
+    return mutationResponseSchema.passthrough().parse(response);
+  },
+};
+
+export const skusEndpoint = {
+  async list() {
+    const response = await apiClient.get<unknown>("/products/admin/skus");
+    return parseApiList(skuSchema, response);
+  },
+  async create(payload: SkuInput) {
+    const response = await apiClient.post<unknown, ReturnType<typeof toSkuDto>>(
+      "/products/admin/create-sku",
+      toSkuDto(payload),
+    );
+    return mutationResponseSchema.parse(response);
+  },
+  async update(id: string, payload: Partial<SkuInput>) {
+    void id;
+    void payload;
+    throw new Error("SKU updates are not exposed by the backend.");
+  },
+  async remove(id: string) {
+    const response = await apiClient.delete<unknown>(
+      `/products/admin/skus/${encodeURIComponent(id)}`,
+    );
+    return mutationResponseSchema.passthrough().parse(response);
+  },
+};

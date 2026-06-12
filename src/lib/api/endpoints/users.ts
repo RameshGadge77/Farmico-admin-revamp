@@ -1,0 +1,273 @@
+import { z } from "zod";
+
+import { apiClient } from "@/lib/api/client";
+import { mutationResponseSchema, parseApiList } from "@/lib/api/schemas";
+
+const userObjectSchema = z.object({
+  id: z.union([z.string(), z.number()]).transform(String),
+  _id: z.union([z.string(), z.number()]).transform(String).optional(),
+  name: z.string().catch("Unnamed user"),
+  email: z.string().catch(""),
+  phone: z.string().optional().catch(undefined),
+  role: z.enum(["user", "admin", "super_admin"]).catch("user"),
+  status: z
+    .enum(["pending", "approved", "rejected", "active", "inactive"])
+    .catch("pending"),
+  rejectionReason: z.string().optional().catch(undefined),
+  activeLicense: z.unknown().optional(),
+  licenses: z.unknown().optional(),
+  activeFund: z.unknown().optional(),
+  fundDetails: z.unknown().optional(),
+});
+
+function normalizeMongoId(value: unknown) {
+  if (value && typeof value === "object") {
+    const record = value as { id?: unknown; _id?: unknown };
+    return { ...record, id: record.id ?? record._id };
+  }
+  return value;
+}
+
+function titleCase(value: string) {
+  return value
+    .split(/[\s_-]+/)
+    .filter(Boolean)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+    .join(" ");
+}
+
+function formatLicenseType(value: string) {
+  const licenseLabels: Record<string, string> = {
+    basic: "Buyer",
+    premium: "Seller",
+    enterprise: "Buyer + Seller",
+    broker: "Broker",
+  };
+
+  return licenseLabels[value.toLowerCase()] ?? titleCase(value);
+}
+
+function getObject(value: unknown): Record<string, unknown> | undefined {
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    return value as Record<string, unknown>;
+  }
+  return undefined;
+}
+
+function getLicenseText(record: {
+  activeLicense?: unknown;
+  licenses?: unknown;
+}) {
+  const activeLicense = getObject(record.activeLicense);
+  const licenses = Array.isArray(record.licenses)
+    ? record.licenses.map(getObject).filter(Boolean)
+    : [];
+  const license =
+    activeLicense ??
+    licenses.find((item) => String(item?.status ?? "").toLowerCase() === "active") ??
+    licenses[0];
+
+  if (!license) {
+    return "No license";
+  }
+
+  const type = typeof license.type === "string" ? formatLicenseType(license.type) : "License";
+  const status = typeof license.status === "string" ? titleCase(license.status) : undefined;
+
+  return status ? `${type} (${status})` : type;
+}
+
+function getAvailableFunds(record: {
+  activeFund?: unknown;
+  fundDetails?: unknown;
+  availableFunds?: unknown;
+}) {
+  const fund =
+    getObject(record.fundDetails) ??
+    getObject(record.activeFund) ??
+    getObject(record);
+  const amount = fund?.availableFunds;
+
+  if (typeof amount === "number" && Number.isFinite(amount)) {
+    return amount;
+  }
+
+  if (typeof amount === "string") {
+    const parsed = Number(amount);
+    return Number.isFinite(parsed) ? parsed : 0;
+  }
+
+  return 0;
+}
+
+export const userSchema = z.preprocess(
+  normalizeMongoId,
+  userObjectSchema.passthrough(),
+).transform((record) => ({
+  ...record,
+  license: getLicenseText(record),
+  availableFunds: getAvailableFunds(record),
+}));
+
+export const pendingUserSchema = z.preprocess(
+  normalizeMongoId,
+  userObjectSchema
+    .extend({
+      submittedAt: z.string().optional().catch(undefined),
+      companyName: z.string().optional().catch(undefined),
+      designation: z.string().optional().catch(undefined),
+      dateOfBirth: z.string().optional().catch(undefined),
+      createdAt: z.string().optional().catch(undefined),
+      aadhaar: z.unknown().optional(),
+      pan: z.unknown().optional(),
+      gst: z.unknown().optional(),
+      addresses: z.array(z.unknown()).optional().catch([]),
+      defaultAddress: z.unknown().optional(),
+    })
+    .passthrough(),
+);
+
+export const fundRequestSchema = z
+  .preprocess((value) => {
+    if (value && typeof value === "object") {
+      const record = value as { id?: unknown; _id?: unknown };
+      return { ...record, id: record.id ?? record._id };
+    }
+    return value;
+  }, z.object({
+    id: z.union([z.string(), z.number()]).transform(String),
+    _id: z.union([z.string(), z.number()]).transform(String).optional(),
+    userId: z
+      .union([
+        z.string(),
+        z.object({
+          name: z.string().optional(),
+          email: z.string().optional(),
+        }).passthrough(),
+      ])
+      .optional(),
+    user: z.string().optional(),
+    requestedAmount: z.number().optional(),
+    amount: z.number().optional(),
+    status: z.string().catch("PENDING"),
+  }).passthrough())
+  .transform((value) => {
+    const populatedUser =
+      typeof value.userId === "object" && value.userId
+        ? [value.userId.name, value.userId.email].filter(Boolean).join(" - ")
+        : undefined;
+
+    return {
+      ...value,
+      user: value.user ?? populatedUser ?? String(value.userId ?? "Unknown user"),
+      amount: value.amount ?? value.requestedAmount ?? 0,
+    };
+  });
+
+export const userInputSchema = z.object({
+  name: z.string().min(2, "User name is required."),
+  email: z.email("Enter a valid email."),
+  password: z
+    .string()
+    .min(6, "Password must be at least 6 characters.")
+    .optional()
+    .or(z.literal("")),
+  role: z.enum(["user", "admin", "super_admin"]).default("user"),
+  status: z.enum(["pending", "approved", "rejected", "active", "inactive"]).default("pending"),
+});
+
+
+export type UserRecord = z.infer<typeof userSchema>;
+export type UserInput = z.infer<typeof userInputSchema>;
+export type PendingUser = z.infer<typeof pendingUserSchema>;
+export type FundRequest = z.infer<typeof fundRequestSchema>;
+
+export const usersEndpoint = {
+  async list() {
+    const response = await apiClient.get<unknown>("/users", {
+      params: { page: 1, limit: 1000 },
+    });
+    return parseApiList(userSchema, response);
+  },
+  async create(payload: UserInput) {
+    const body = {
+      name: payload.name,
+      email: payload.email,
+      password: payload.password,
+      role: payload.role,
+    };
+    const response = await apiClient.post<unknown, typeof body>("/users", body);
+    return mutationResponseSchema.parse(response);
+  },
+  async update() {
+    throw new Error("Admin user profile updates are not exposed by the backend.");
+  },
+  async remove(id: string) {
+    const response = await apiClient.delete<unknown>(`/users/${encodeURIComponent(id)}`);
+    return mutationResponseSchema.parse(response);
+  },
+  async ban(id: string) {
+    const response = await apiClient.post<unknown, { reason: string }>(
+      `/users/${encodeURIComponent(id)}/ban`,
+      { reason: "Banned by admin" },
+    );
+    return mutationResponseSchema.parse(response);
+  },
+  async unban(id: string) {
+    const response = await apiClient.post<unknown>(
+      `/users/${encodeURIComponent(id)}/unban`,
+    );
+    return mutationResponseSchema.parse(response);
+  },
+};
+
+export const pendingUsersEndpoint = {
+  async list() {
+    const response = await apiClient.get<unknown>("/users/pending");
+    return parseApiList(pendingUserSchema, response);
+  },
+  async approve(id: string) {
+    const response = await apiClient.put<unknown, { status: "approved" }>(
+      `/users/${encodeURIComponent(id)}/approve`,
+      { status: "approved" },
+    );
+    return mutationResponseSchema.parse(response);
+  },
+  async reject(id: string, reason: string) {
+    const response = await apiClient.put<
+      unknown,
+      { status: "rejected"; rejectionReason: string }
+    >(
+      `/users/${encodeURIComponent(id)}/approve`,
+      { status: "rejected", rejectionReason: reason },
+    );
+    return mutationResponseSchema.parse(response);
+  },
+};
+
+export const fundsEndpoint = {
+  async list() {
+    const response = await apiClient.get<unknown>("/funds/requests/pending");
+    return parseApiList(fundRequestSchema, response);
+  },
+  async approve(id: string) {
+    const response = await apiClient.post<
+      unknown,
+      { requestId: string; action: "APPROVED" }
+    >(
+      "/funds/requests/process",
+      { requestId: id, action: "APPROVED" },
+    );
+    return mutationResponseSchema.parse(response);
+  },
+  async reject(id: string, reason: string) {
+    const response = await apiClient.post<
+      unknown,
+      { requestId: string; action: "REJECTED"; adminComments: string }
+    >(
+      "/funds/requests/process",
+      { requestId: id, action: "REJECTED", adminComments: reason },
+    );
+    return mutationResponseSchema.parse(response);
+  },
+};

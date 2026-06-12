@@ -1,0 +1,469 @@
+"use client";
+
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ChevronLeft, ChevronRight, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
+import * as React from "react";
+import {
+  Controller,
+  type DefaultValues,
+  type Resolver,
+  useForm,
+  useWatch,
+} from "react-hook-form";
+import { toast } from "sonner";
+import type { z } from "zod";
+
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { NativeSelect } from "@/components/ui/native-select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+
+type FieldType =
+  | "text"
+  | "email"
+  | "password"
+  | "number"
+  | "date"
+  | "select"
+  | "checkbox"
+  | "textarea";
+
+export type ResourceField<TRecord> = {
+  name: string;
+  label: string;
+  type?: FieldType;
+  options?: { label: string; value: string }[];
+  render?: (record: TRecord) => React.ReactNode;
+  shouldShow?: (values: Record<string, unknown>) => boolean;
+  showInTable?: boolean;
+  showInCreate?: boolean;
+  showInEdit?: boolean;
+};
+
+type ResourcePageProps<TRecord extends { id: string }, TInput extends Record<string, unknown>> = {
+  title: string;
+  description: string;
+  queryKey: readonly unknown[];
+  schema: z.ZodType<TInput>;
+  fields: ResourceField<TRecord>[];
+  list(): Promise<TRecord[]>;
+  create(payload: TInput): Promise<unknown>;
+  update(id: string, payload: Partial<TInput>): Promise<unknown>;
+  remove(id: string): Promise<unknown>;
+  canRemove?: boolean;
+  renderRowActions?: (record: TRecord) => React.ReactNode;
+  getDefaults?: (record?: TRecord) => Partial<TInput>;
+};
+
+export function ResourcePage<
+  TRecord extends { id: string },
+  TInput extends Record<string, unknown>,
+>({
+  title,
+  description,
+  queryKey,
+  schema,
+  fields,
+  list,
+  create,
+  update,
+  remove,
+  canRemove = true,
+  renderRowActions,
+  getDefaults,
+}: ResourcePageProps<TRecord, TInput>) {
+  const queryClient = useQueryClient();
+  const [editingRecord, setEditingRecord] = React.useState<TRecord>();
+  const [deletingRecord, setDeletingRecord] = React.useState<TRecord>();
+  const [isDialogOpen, setIsDialogOpen] = React.useState(false);
+  const [page, setPage] = React.useState(1);
+  const [pageSize, setPageSize] = React.useState(10);
+
+  const query = useQuery({ queryKey, queryFn: list });
+  const totalRecords = query.data?.length ?? 0;
+  const totalPages = Math.max(1, Math.ceil(totalRecords / pageSize));
+  const currentPage = Math.min(page, totalPages);
+  const paginatedRecords = React.useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return query.data?.slice(start, start + pageSize) ?? [];
+  }, [currentPage, pageSize, query.data]);
+  const tableFields = React.useMemo(
+    () => fields.filter((field) => field.showInTable !== false),
+    [fields],
+  );
+
+  const form = useForm<TInput>({
+    resolver: zodResolver(schema as never) as Resolver<TInput>,
+    defaultValues: (getDefaults?.() ?? {}) as DefaultValues<TInput>,
+  });
+  const watchedValues = useWatch({ control: form.control }) as Record<string, unknown>;
+
+  const invalidate = React.useCallback(
+    () => queryClient.invalidateQueries({ queryKey }),
+    [queryClient, queryKey],
+  );
+
+  const createMutation = useMutation({
+    mutationFn: create,
+    onSuccess: async () => {
+      await invalidate();
+      toast.success(`${title} saved.`);
+      setIsDialogOpen(false);
+    },
+    onError: (error) => toast.error(error instanceof Error ? error.message : "Save failed."),
+  });
+
+  const updateMutation = useMutation({
+    mutationFn: ({ id, payload }: { id: string; payload: Partial<TInput> }) =>
+      update(id, payload),
+    onSuccess: async () => {
+      await invalidate();
+      toast.success(`${title} updated.`);
+      setIsDialogOpen(false);
+    },
+    onError: (error) => toast.error(error instanceof Error ? error.message : "Update failed."),
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: remove,
+    onSuccess: async () => {
+      await invalidate();
+      toast.success(`${title} deleted.`);
+      setDeletingRecord(undefined);
+    },
+    onError: (error) => toast.error(error instanceof Error ? error.message : "Delete failed."),
+  });
+
+  function openCreateDialog() {
+    setEditingRecord(undefined);
+    form.reset((getDefaults?.() ?? {}) as TInput);
+    setIsDialogOpen(true);
+  }
+
+  function openEditDialog(record: TRecord) {
+    setEditingRecord(record);
+    form.reset((getDefaults?.(record) ?? record) as TInput);
+    setIsDialogOpen(true);
+  }
+
+  function onSubmit(values: TInput) {
+    const visibleFieldNames = new Set(
+      fields
+        .filter((field) =>
+          editingRecord ? field.showInEdit !== false : field.showInCreate !== false,
+        )
+        .filter((field) => field.shouldShow?.(values) ?? true)
+        .map((field) => field.name),
+    );
+    const visibleValues = Object.fromEntries(
+      Object.entries(values).filter(([key]) => visibleFieldNames.has(key)),
+    ) as TInput;
+
+    if (editingRecord) {
+      updateMutation.mutate({ id: editingRecord.id, payload: visibleValues });
+      return;
+    }
+
+    createMutation.mutate(visibleValues);
+  }
+
+  const isSaving = createMutation.isPending || updateMutation.isPending;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div className="space-y-2">
+          <p className="text-sm font-medium text-muted">Farmico Admin</p>
+          <h1 className="text-2xl font-semibold tracking-normal text-foreground">
+            {title}
+          </h1>
+          <p className="max-w-2xl text-sm leading-6 text-muted">{description}</p>
+        </div>
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={() => query.refetch()}>
+            <RefreshCw aria-hidden="true" />
+            Refresh
+          </Button>
+          <Button onClick={openCreateDialog}>
+            <Plus aria-hidden="true" />
+            Add
+          </Button>
+        </div>
+      </div>
+
+      <Card className="bg-surface">
+        <CardHeader>
+          <CardTitle className="text-base">Records</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {query.isLoading ? (
+            <div className="rounded-md border border-dashed border-border bg-surface-muted px-4 py-8 text-center text-sm text-muted">
+              Loading records.
+            </div>
+          ) : query.isError ? (
+            <div className="rounded-md border border-dashed border-danger bg-surface-muted px-4 py-8 text-center text-sm text-danger">
+              {query.error instanceof Error ? query.error.message : "Unable to load records."}
+            </div>
+          ) : query.data?.length ? (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  {tableFields.map((field) => (
+                    <TableHead key={field.name}>{field.label}</TableHead>
+                  ))}
+                  <TableHead className="w-28 text-right">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {paginatedRecords.map((record) => (
+                  <TableRow key={record.id}>
+                    {tableFields.map((field) => (
+                      <TableCell key={field.name}>
+                        {field.render
+                          ? field.render(record)
+                          : String((record as Record<string, unknown>)[field.name] ?? "")}
+                      </TableCell>
+                    ))}
+                    <TableCell>
+                      <div className="flex justify-end gap-2">
+                        {renderRowActions?.(record)}
+                        <Button
+                          size="icon"
+                          type="button"
+                          variant="outline"
+                          onClick={() => openEditDialog(record)}
+                          title="Edit"
+                        >
+                          <Pencil aria-hidden="true" />
+                          <span className="sr-only">Edit</span>
+                        </Button>
+                        {canRemove ? (
+                          <Button
+                            size="icon"
+                            type="button"
+                            variant="destructive"
+                            disabled={deleteMutation.isPending}
+                            onClick={() => setDeletingRecord(record)}
+                            title="Delete"
+                          >
+                            <Trash2 aria-hidden="true" />
+                            <span className="sr-only">Delete</span>
+                          </Button>
+                        ) : null}
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          ) : (
+            <div className="rounded-md border border-dashed border-border bg-surface-muted px-4 py-8 text-center text-sm text-muted">
+              No records to display yet.
+            </div>
+          )}
+          {query.data?.length ? (
+            <div className="mt-4 flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-sm text-muted">
+                Showing {(currentPage - 1) * pageSize + 1}-
+                {Math.min(currentPage * pageSize, totalRecords)} of {totalRecords}
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <NativeSelect
+                  className="h-9 w-28"
+                  value={String(pageSize)}
+                  onChange={(event) => {
+                    setPageSize(Number(event.target.value));
+                    setPage(1);
+                  }}
+                  aria-label="Rows per page"
+                >
+                  {[10, 25, 50, 100].map((size) => (
+                    <option key={size} value={size}>
+                      {size} rows
+                    </option>
+                  ))}
+                </NativeSelect>
+                <span className="min-w-24 text-center text-sm text-muted">
+                  Page {currentPage} of {totalPages}
+                </span>
+                <Button
+                  size="icon"
+                  type="button"
+                  variant="outline"
+                  disabled={currentPage <= 1}
+                  onClick={() => setPage((currentPage) => Math.max(1, currentPage - 1))}
+                  title="Previous page"
+                >
+                  <ChevronLeft aria-hidden="true" />
+                  <span className="sr-only">Previous page</span>
+                </Button>
+                <Button
+                  size="icon"
+                  type="button"
+                  variant="outline"
+                  disabled={currentPage >= totalPages}
+                  onClick={() =>
+                    setPage((currentPage) => Math.min(totalPages, currentPage + 1))
+                  }
+                  title="Next page"
+                >
+                  <ChevronRight aria-hidden="true" />
+                  <span className="sr-only">Next page</span>
+                </Button>
+              </div>
+            </div>
+          ) : null}
+        </CardContent>
+      </Card>
+
+      <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{editingRecord ? `Edit ${title}` : `Add ${title}`}</DialogTitle>
+            <DialogDescription>
+              Fields are validated before the API request is sent.
+            </DialogDescription>
+          </DialogHeader>
+          <form className="flex min-h-0 flex-col" onSubmit={form.handleSubmit(onSubmit)}>
+            <div className="-mx-1 max-h-[calc(100dvh-14rem)] space-y-4 overflow-y-auto px-1 py-1">
+              {fields
+                .filter((field) =>
+                  editingRecord
+                    ? field.showInEdit !== false
+                    : field.showInCreate !== false,
+                )
+                .filter((field) => field.shouldShow?.(watchedValues) ?? true)
+                .map((field) => {
+                  const error = form.formState.errors[field.name]?.message;
+                  const fieldType = field.type ?? "text";
+                  const selectedValue = String(form.getValues(field.name as never) ?? "");
+                  const selectedOptionExists = field.options?.some(
+                    (option) => option.value === selectedValue,
+                  );
+
+                  return (
+                    <div className="space-y-2" key={field.name}>
+                      {fieldType === "checkbox" ? (
+                        <Controller
+                          control={form.control}
+                          name={field.name as never}
+                          render={({ field: checkboxField }) => (
+                            <label className="flex items-center gap-2 text-sm font-medium">
+                              <Checkbox
+                                checked={Boolean(checkboxField.value)}
+                                onCheckedChange={(checked) =>
+                                  checkboxField.onChange(Boolean(checked))
+                                }
+                              />
+                              {field.label}
+                            </label>
+                          )}
+                        />
+                      ) : (
+                        <>
+                          <Label htmlFor={field.name}>{field.label}</Label>
+                          {fieldType === "select" ? (
+                            <NativeSelect id={field.name} {...form.register(field.name as never)}>
+                              <option value="">Select {field.label}</option>
+                              {selectedValue && !selectedOptionExists ? (
+                                <option value={selectedValue}>{selectedValue}</option>
+                              ) : null}
+                              {field.options?.map((option) => (
+                                <option key={option.value} value={option.value}>
+                                  {option.label}
+                                </option>
+                              ))}
+                            </NativeSelect>
+                          ) : (
+                            <Input
+                              id={field.name}
+                              type={fieldType}
+                              {...form.register(field.name as never)}
+                            />
+                          )}
+                        </>
+                      )}
+                      {typeof error === "string" ? (
+                        <p className="text-sm text-danger">{error}</p>
+                      ) : null}
+                    </div>
+                  );
+                })}
+            </div>
+            <DialogFooter className="border-t border-border pt-4">
+              <Button type="button" variant="outline" onClick={() => setIsDialogOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={isSaving}>
+                {isSaving ? "Saving" : "Save"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(deletingRecord)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setDeletingRecord(undefined);
+          }
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Delete {title}</DialogTitle>
+            <DialogDescription>
+              This action cannot be undone. Confirm that you want to delete this record.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setDeletingRecord(undefined)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={deleteMutation.isPending}
+              onClick={() => {
+                if (deletingRecord) {
+                  deleteMutation.mutate(deletingRecord.id);
+                }
+              }}
+            >
+              {deleteMutation.isPending ? "Deleting" : "Delete"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

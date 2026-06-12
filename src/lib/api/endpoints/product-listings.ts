@@ -1,0 +1,226 @@
+import { z } from "zod";
+
+import { apiClient } from "@/lib/api/client";
+import { mutationResponseSchema, parseApiList } from "@/lib/api/schemas";
+
+type Reference = {
+  _id?: unknown;
+  id?: unknown;
+  name?: unknown;
+  email?: unknown;
+  value?: unknown;
+  commodity?: unknown;
+  category?: unknown;
+  qualityType?: unknown;
+  packagingUnit?: unknown;
+  address?: {
+    line1?: unknown;
+    city?: unknown;
+    state?: unknown;
+    country?: unknown;
+  };
+};
+
+function normalizeMongoId(value: unknown) {
+  if (value && typeof value === "object") {
+    const record = value as { id?: unknown; _id?: unknown };
+    return { ...record, id: record.id ?? record._id };
+  }
+  return value;
+}
+
+function getReference(value: unknown) {
+  return value && typeof value === "object" ? (value as Reference) : undefined;
+}
+
+function getReferenceName(value: unknown) {
+  const reference = getReference(value);
+  return String(reference?.name ?? reference?.value ?? reference?.id ?? reference?._id ?? value ?? "");
+}
+
+function getPersonName(value: unknown) {
+  const reference = getReference(value);
+  return [reference?.name, reference?.email].filter(Boolean).join(" - ") || getReferenceName(value);
+}
+
+function getProductName(value: unknown) {
+  const product = getReference(value);
+  if (!product) {
+    return String(value ?? "");
+  }
+
+  const attributes = [
+    getReferenceName(product.commodity),
+    getReferenceName(product.category),
+    getReferenceName(product.packagingUnit),
+    getReferenceName(product.qualityType),
+  ].filter(Boolean);
+
+  return [product.name, attributes.join(" / ")].filter(Boolean).join(" - ");
+}
+
+function getStorageName(value: unknown) {
+  const storage = getReference(value);
+  if (!storage) {
+    return String(value ?? "");
+  }
+
+  const address = [storage.address?.line1, storage.address?.city].filter(Boolean).join(", ");
+  return address || getReferenceName(value);
+}
+
+function dateOnly(value: unknown) {
+  if (!value) {
+    return "";
+  }
+
+  const date = new Date(String(value));
+  if (Number.isNaN(date.getTime())) {
+    return "";
+  }
+
+  return date.toISOString().slice(0, 10);
+}
+
+function formatDate(value: unknown) {
+  const dateValue = dateOnly(value);
+  if (!dateValue) {
+    return "";
+  }
+
+  return new Intl.DateTimeFormat("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  }).format(new Date(`${dateValue}T00:00:00`));
+}
+
+export const productListingSchema = z
+  .preprocess(
+    normalizeMongoId,
+    z
+      .object({
+        id: z.union([z.string(), z.number()]).transform(String),
+        _id: z.union([z.string(), z.number()]).transform(String).optional(),
+        productId: z.unknown().optional(),
+        seller: z.unknown().optional(),
+        receiptId: z.unknown().optional(),
+        skuId: z.string().catch(""),
+        storageUnit: z.unknown().optional(),
+        originalQuantity: z.number().catch(0),
+        availableUnits: z.number().catch(0),
+        listedQuantity: z.number().catch(0),
+        soldQuantity: z.number().catch(0),
+        description: z.string().optional().catch(undefined),
+        status: z.string().catch("inactive"),
+        approvalStage: z.string().catch("pending_stage1"),
+        approvalStatus: z.string().optional().catch(undefined),
+        bestBefore: z.string().optional().catch(undefined),
+        images: z.array(z.string()).optional().catch([]),
+        videos: z.array(z.string()).optional().catch([]),
+        documents: z.array(z.string()).optional().catch([]),
+        media: z
+          .object({
+            images: z.array(z.string()).optional().catch([]),
+            videos: z.array(z.string()).optional().catch([]),
+            documents: z.array(z.string()).optional().catch([]),
+          })
+          .optional()
+          .catch(undefined),
+        stage1RejectionReason: z.string().optional().catch(undefined),
+        stage2RejectionReason: z.string().optional().catch(undefined),
+        createdAt: z.string().optional().catch(undefined),
+      })
+      .passthrough(),
+  )
+  .transform((listing) => ({
+    ...listing,
+    productName: getProductName(listing.productId),
+    sellerName: getPersonName(listing.seller),
+    storageName: getStorageName(listing.storageUnit),
+    receiptLabel: getReferenceName(listing.receiptId),
+    bestBeforeInput: dateOnly(listing.bestBefore),
+    bestBeforeLabel: formatDate(listing.bestBefore),
+    createdAtLabel: formatDate(listing.createdAt),
+    images: listing.media?.images ?? listing.images ?? [],
+    videos: listing.media?.videos ?? listing.videos ?? [],
+    documents: listing.media?.documents ?? listing.documents ?? [],
+  }));
+
+export const listingUpdateSchema = z.object({
+  availableUnits: z.coerce.number().min(0).optional(),
+  listedQuantity: z.coerce.number().min(0).optional(),
+  description: z.string().optional(),
+  status: z.enum(["active", "inactive", "fully_listed"]).optional(),
+  bestBefore: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Choose a valid expiry date.")
+    .optional()
+    .or(z.literal("")),
+});
+
+export type ProductListing = z.infer<typeof productListingSchema>;
+export type ListingUpdateInput = z.infer<typeof listingUpdateSchema>;
+export type PendingListingStage = "pending_stage1" | "pending_stage2";
+
+function toListingUpdateDto(payload: Partial<ListingUpdateInput>) {
+  const { bestBefore, ...rest } = payload;
+  return {
+    ...rest,
+    ...(bestBefore ? { bestBefore } : {}),
+  };
+}
+
+export const productListingsEndpoint = {
+  async listByProduct(productId: string) {
+    const response = await apiClient.get<unknown>(
+      `/product-listings/product/${encodeURIComponent(productId)}`,
+    );
+    return parseApiList(productListingSchema, response);
+  },
+  async listPending(stage: PendingListingStage) {
+    const response = await apiClient.get<unknown>("/product-listings/admin/pending", {
+      params: { stage },
+    });
+    return parseApiList(productListingSchema, response);
+  },
+  async update(id: string, payload: Partial<ListingUpdateInput>) {
+    const response = await apiClient.patch<unknown, ReturnType<typeof toListingUpdateDto>>(
+      `/product-listings/${encodeURIComponent(id)}`,
+      toListingUpdateDto(payload),
+    );
+    return mutationResponseSchema.passthrough().parse(response);
+  },
+  async remove(id: string) {
+    const response = await apiClient.delete<unknown>(
+      `/product-listings/${encodeURIComponent(id)}`,
+    );
+    return mutationResponseSchema.passthrough().parse(response);
+  },
+  async approveStage1(id: string) {
+    const response = await apiClient.post<unknown>(
+      `/product-listings/stage1/${encodeURIComponent(id)}/approve`,
+    );
+    return mutationResponseSchema.passthrough().parse(response);
+  },
+  async rejectStage1(id: string, rejectionReason: string) {
+    const response = await apiClient.post<unknown, { rejectionReason: string }>(
+      `/product-listings/stage1/${encodeURIComponent(id)}/reject`,
+      { rejectionReason },
+    );
+    return mutationResponseSchema.passthrough().parse(response);
+  },
+  async approveStage2(id: string) {
+    const response = await apiClient.post<unknown>(
+      `/product-listings/stage2-admin/${encodeURIComponent(id)}/approve`,
+    );
+    return mutationResponseSchema.passthrough().parse(response);
+  },
+  async rejectStage2(id: string, rejectionReason: string) {
+    const response = await apiClient.post<unknown, { rejectionReason: string }>(
+      `/product-listings/stage2-admin/${encodeURIComponent(id)}/reject`,
+      { rejectionReason },
+    );
+    return mutationResponseSchema.passthrough().parse(response);
+  },
+};

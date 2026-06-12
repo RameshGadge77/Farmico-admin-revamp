@@ -1,0 +1,61 @@
+"use client";
+
+import { ResourcePage } from "@/features/admin/resource-page";
+import {
+  productAttributeInputSchema,
+  productAttributesEndpoint,
+} from "@/lib/api/endpoints/product-attributes";
+import { queryKeys } from "@/lib/queries/keys";
+
+export default function AttributesPage() {
+  return (
+    <ResourcePage
+      title="Attributes"
+      description="Maintain reusable product and commodity attributes."
+      queryKey={queryKeys.attributes}
+      schema={productAttributeInputSchema}
+      fields={[
+        { name: "name", label: "Name" },
+        {
+          name: "value",
+          label: "Value",
+          showInCreate: false,
+          showInEdit: false,
+        },
+        {
+          name: "type",
+          label: "Type",
+          type: "select",
+          options: [
+            { label: "Packaging", value: "packaging" },
+            { label: "Quality", value: "quality" },
+            { label: "Category", value: "category" },
+          ],
+        },
+        {
+          name: "defaultQuantity",
+          label: "Default Quantity",
+          type: "number",
+          shouldShow: (values) => values.type === "packaging",
+        },
+        {
+          name: "isActive",
+          label: "Active",
+          type: "checkbox",
+          showInCreate: false,
+        },
+      ]}
+      list={productAttributesEndpoint.list}
+      create={productAttributesEndpoint.create}
+      update={productAttributesEndpoint.update}
+      remove={productAttributesEndpoint.remove}
+      getDefaults={(record) => ({
+        name: record?.name ?? "",
+        value: record?.value ?? "",
+        type: record?.type ?? "packaging",
+        defaultQuantity: record?.defaultQuantity ?? ("" as const),
+        isActive: record?.isActive ?? true,
+      })}
+    />
+  );
+}
