@@ -122,6 +122,21 @@ export default function ProductsPage() {
       create={productsEndpoint.create}
       update={productsEndpoint.update}
       remove={productsEndpoint.remove}
+      enableSearch
+      searchPlaceholder="Search products by commodity, packaging, category, quality, or description"
+      getSearchText={(record) =>
+        [
+          record.name,
+          getReferenceDisplay(record.commodity),
+          getReferenceDisplay(record.packagingUnit),
+          getReferenceDisplay(record.category),
+          getReferenceDisplay(record.qualityType),
+          record.lowestTradeableUnit,
+          record.description,
+        ]
+          .filter((value) => value !== undefined && value !== null)
+          .join(" ")
+      }
       renderRowActions={(record) => <ProductListingActions record={record} />}
       getDefaults={(record) => ({
         commodity: getReferenceId(record?.commodity),

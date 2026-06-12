@@ -20,6 +20,17 @@ export default function CommoditiesPage() {
       create={commoditiesEndpoint.create}
       update={commoditiesEndpoint.update}
       remove={commoditiesEndpoint.remove}
+      enableSearch
+      searchPlaceholder="Search commodities by name, description, or status"
+      getSearchText={(record) =>
+        [
+          record.name,
+          record.description,
+          record.isActive ? "active" : "inactive",
+        ]
+          .filter(Boolean)
+          .join(" ")
+      }
       getDefaults={(record) => ({
         name: record?.name ?? "",
         description: record?.description ?? "",

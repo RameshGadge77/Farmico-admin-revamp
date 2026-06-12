@@ -30,13 +30,106 @@ import {
   type ListingUpdateInput,
   type ProductListing,
 } from "@/lib/api/endpoints/product-listings";
+import type { Commodity } from "@/lib/api/endpoints/commodities";
+import type { ProductAttribute } from "@/lib/api/endpoints/product-attributes";
+import type { Product } from "@/lib/api/endpoints/products";
+import type { StorageUnit } from "@/lib/api/endpoints/storage-units";
 
 type ListingTableProps = {
   listings: ProductListing[];
   queryKeysToInvalidate: readonly (readonly unknown[])[];
   mode: "current" | "pending";
   stage?: "pending_stage1" | "pending_stage2";
+  products?: Product[];
+  commodities?: Commodity[];
+  attributes?: ProductAttribute[];
+  storageUnits?: StorageUnit[];
 };
+
+type Reference = {
+  _id?: unknown;
+  id?: unknown;
+  name?: unknown;
+  value?: unknown;
+  storeId?: unknown;
+  commodity?: unknown;
+  category?: unknown;
+  qualityType?: unknown;
+  packagingUnit?: unknown;
+  address?: {
+    line1?: unknown;
+    city?: unknown;
+  };
+};
+
+function getReference(value: unknown) {
+  return value && typeof value === "object" ? (value as Reference) : undefined;
+}
+
+function getReferenceId(value: unknown) {
+  const reference = getReference(value);
+  return String(reference?.id ?? reference?._id ?? value ?? "");
+}
+
+function getReferenceText(value: unknown) {
+  const reference = getReference(value);
+  return String(reference?.name ?? reference?.value ?? reference?.storeId ?? value ?? "");
+}
+
+function resolveLookupName(
+  value: unknown,
+  lookup: { id: string; name?: string; value?: string }[],
+) {
+  const id = getReferenceId(value);
+  const match = lookup.find((item) => item.id === id);
+  return match?.name ?? match?.value ?? getReferenceText(value);
+}
+
+function formatProductName(
+  listing: ProductListing,
+  products: Product[],
+  commodities: Commodity[],
+  attributes: ProductAttribute[],
+) {
+  const productId = getReferenceId(listing.productId);
+  const listedProduct = getReference(listing.productId);
+  const product =
+    products.find((item) => item.id === productId) ??
+    (listedProduct as Product | undefined);
+
+  if (!product) {
+    return listing.productName;
+  }
+
+  const commodity = resolveLookupName(product.commodity, commodities);
+  const category = resolveLookupName(product.category, attributes);
+  const packaging = resolveLookupName(product.packagingUnit, attributes);
+  const quality = resolveLookupName(product.qualityType, attributes);
+  const attributesLabel = [commodity, category, packaging, quality]
+    .filter(Boolean)
+    .join(" / ");
+  const productName =
+    product.name && product.name !== "Unnamed product" ? product.name : commodity;
+
+  return [productName, attributesLabel].filter(Boolean).join(" - ") || listing.productName;
+}
+
+function formatStorageName(value: unknown, storageUnits: StorageUnit[]) {
+  const storageId = getReferenceId(value);
+  const inlineStorage = getReference(value);
+  const storage =
+    storageUnits.find((item) => item.id === storageId || item.storeId === storageId) ??
+    (inlineStorage as StorageUnit | undefined);
+
+  if (!storage) {
+    return getReferenceText(value);
+  }
+
+  return [storage.address?.line1, storage.address?.city].filter(Boolean).join(", ")
+    || storage.name
+    || storage.storeId
+    || getReferenceText(value);
+}
 
 function formatStage(stage: string) {
   return stage
@@ -44,6 +137,10 @@ function formatStage(stage: string) {
     .replace("approved_", "Approved ")
     .replace("rejected_", "Rejected ")
     .replace("stage", "stage ");
+}
+
+function shortSkuId(value: string) {
+  return value.slice(0, 6);
 }
 
 function mediaLinks(urls: string[], label: string) {
@@ -265,11 +362,17 @@ export function ListingTable({
   queryKeysToInvalidate,
   mode,
   stage,
+  products = [],
+  commodities = [],
+  attributes = [],
+  storageUnits = [],
 }: ListingTableProps) {
   const queryClient = useQueryClient();
   const [editingListing, setEditingListing] = React.useState<ProductListing>();
   const [deletingListing, setDeletingListing] = React.useState<ProductListing>();
   const [rejectingListing, setRejectingListing] = React.useState<ProductListing>();
+  const showDescription = mode !== "pending" || stage !== "pending_stage1";
+  const showMedia = mode === "pending" && stage !== "pending_stage1";
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => productListingsEndpoint.remove(id),
@@ -329,8 +432,8 @@ export function ListingTable({
               <TableHead>Expiry</TableHead>
               <TableHead>Status</TableHead>
               <TableHead>Stage</TableHead>
-              <TableHead>Description</TableHead>
-              {mode === "pending" ? (
+              {showDescription ? <TableHead>Description</TableHead> : null}
+              {showMedia ? (
                 <>
                   <TableHead>Images</TableHead>
                   <TableHead>Documents</TableHead>
@@ -343,11 +446,13 @@ export function ListingTable({
           <TableBody>
             {listings.map((listing) => (
               <TableRow key={listing.id}>
-                <TableCell>{listing.skuId}</TableCell>
-                <TableCell>{listing.productName}</TableCell>
+                <TableCell title={listing.skuId}>{shortSkuId(listing.skuId)}</TableCell>
+                <TableCell>
+                  {formatProductName(listing, products, commodities, attributes)}
+                </TableCell>
                 <TableCell>{listing.sellerName}</TableCell>
                 <TableCell>{listing.receiptLabel}</TableCell>
-                <TableCell>{listing.storageName}</TableCell>
+                <TableCell>{formatStorageName(listing.storageUnit, storageUnits)}</TableCell>
                 <TableCell>{listing.originalQuantity}</TableCell>
                 <TableCell>{listing.availableUnits}</TableCell>
                 <TableCell>{listing.listedQuantity}</TableCell>
@@ -355,8 +460,10 @@ export function ListingTable({
                 <TableCell>{listing.bestBeforeLabel}</TableCell>
                 <TableCell>{listing.status}</TableCell>
                 <TableCell>{formatStage(listing.approvalStage)}</TableCell>
-                <TableCell className="max-w-64">{listing.description ?? ""}</TableCell>
-                {mode === "pending" ? (
+                {showDescription ? (
+                  <TableCell className="max-w-64">{listing.description ?? ""}</TableCell>
+                ) : null}
+                {showMedia ? (
                   <>
                     <TableCell>{mediaLinks(listing.images, "Image")}</TableCell>
                     <TableCell>{mediaLinks(listing.documents, "Document")}</TableCell>

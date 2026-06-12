@@ -91,7 +91,7 @@ export default function UsersPage() {
           label: "Available Funds",
           showInCreate: false,
           showInEdit: false,
-          render: (record) => `₹${formatAmount(record.availableFunds)}`,
+          render: (record) => `\u20b9${formatAmount(record.availableFunds)}`,
         },
         { name: "status", label: "Status", showInEdit: false },
       ]}
@@ -100,6 +100,20 @@ export default function UsersPage() {
       update={usersEndpoint.update}
       remove={usersEndpoint.remove}
       canRemove={false}
+      enableSearch
+      searchPlaceholder="Search users by name, email, license, status, or funds"
+      getSearchText={(record) =>
+        [
+          record.name,
+          record.email,
+          record.license,
+          record.availableFunds,
+          record.status,
+          record.phone,
+        ]
+          .filter((value) => value !== undefined && value !== null)
+          .join(" ")
+      }
       renderRowActions={(record) => <UserBanAction record={record} />}
       getDefaults={(record) => ({
         name: record?.name ?? "",

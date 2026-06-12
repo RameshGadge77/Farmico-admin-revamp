@@ -14,11 +14,15 @@ import {
 } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ListingTable } from "@/app/(dashboard)/dashboard/products/[productId]/_components/listing-table";
+import { commoditiesEndpoint } from "@/lib/api/endpoints/commodities";
+import { productAttributesEndpoint } from "@/lib/api/endpoints/product-attributes";
 import {
   productListingsEndpoint,
   type PendingListingStage,
   type ProductListing,
 } from "@/lib/api/endpoints/product-listings";
+import { productsEndpoint } from "@/lib/api/endpoints/products";
+import { storageUnitsEndpoint } from "@/lib/api/endpoints/storage-units";
 import { queryKeys } from "@/lib/queries/keys";
 
 function getProductId(listing: ProductListing) {
@@ -51,6 +55,22 @@ export default function ProductPendingListingsPage() {
   const stage1 = usePendingListings(productId, "pending_stage1");
   const stage2 = usePendingListings(productId, "pending_stage2");
   const queryKeysToInvalidate = [stage1.queryKey, stage2.queryKey];
+  const productsQuery = useQuery({
+    queryKey: queryKeys.products,
+    queryFn: productsEndpoint.list,
+  });
+  const commoditiesQuery = useQuery({
+    queryKey: queryKeys.commodities,
+    queryFn: commoditiesEndpoint.list,
+  });
+  const attributesQuery = useQuery({
+    queryKey: queryKeys.attributes,
+    queryFn: productAttributesEndpoint.list,
+  });
+  const storageUnitsQuery = useQuery({
+    queryKey: queryKeys.storageUnits,
+    queryFn: storageUnitsEndpoint.list,
+  });
 
   return (
     <div className="space-y-6">
@@ -107,6 +127,10 @@ export default function ProductPendingListingsPage() {
                   queryKeysToInvalidate={queryKeysToInvalidate}
                   mode="pending"
                   stage="pending_stage1"
+                  products={productsQuery.data ?? []}
+                  commodities={commoditiesQuery.data ?? []}
+                  attributes={attributesQuery.data ?? []}
+                  storageUnits={storageUnitsQuery.data ?? []}
                 />
               )}
             </TabsContent>
@@ -127,6 +151,10 @@ export default function ProductPendingListingsPage() {
                   queryKeysToInvalidate={queryKeysToInvalidate}
                   mode="pending"
                   stage="pending_stage2"
+                  products={productsQuery.data ?? []}
+                  commodities={commoditiesQuery.data ?? []}
+                  attributes={attributesQuery.data ?? []}
+                  storageUnits={storageUnitsQuery.data ?? []}
                 />
               )}
             </TabsContent>

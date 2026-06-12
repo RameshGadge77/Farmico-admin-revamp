@@ -2,7 +2,15 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Search,
+  Trash2,
+} from "lucide-react";
 import * as React from "react";
 import {
   Controller,
@@ -75,6 +83,9 @@ type ResourcePageProps<TRecord extends { id: string }, TInput extends Record<str
   update(id: string, payload: Partial<TInput>): Promise<unknown>;
   remove(id: string): Promise<unknown>;
   canRemove?: boolean;
+  enableSearch?: boolean;
+  getSearchText?: (record: TRecord) => string;
+  searchPlaceholder?: string;
   renderRowActions?: (record: TRecord) => React.ReactNode;
   getDefaults?: (record?: TRecord) => Partial<TInput>;
 };
@@ -93,6 +104,9 @@ export function ResourcePage<
   update,
   remove,
   canRemove = true,
+  enableSearch = false,
+  getSearchText,
+  searchPlaceholder,
   renderRowActions,
   getDefaults,
 }: ResourcePageProps<TRecord, TInput>) {
@@ -100,21 +114,40 @@ export function ResourcePage<
   const [editingRecord, setEditingRecord] = React.useState<TRecord>();
   const [deletingRecord, setDeletingRecord] = React.useState<TRecord>();
   const [isDialogOpen, setIsDialogOpen] = React.useState(false);
+  const [search, setSearch] = React.useState("");
   const [page, setPage] = React.useState(1);
   const [pageSize, setPageSize] = React.useState(10);
 
   const query = useQuery({ queryKey, queryFn: list });
-  const totalRecords = query.data?.length ?? 0;
-  const totalPages = Math.max(1, Math.ceil(totalRecords / pageSize));
-  const currentPage = Math.min(page, totalPages);
-  const paginatedRecords = React.useMemo(() => {
-    const start = (currentPage - 1) * pageSize;
-    return query.data?.slice(start, start + pageSize) ?? [];
-  }, [currentPage, pageSize, query.data]);
   const tableFields = React.useMemo(
     () => fields.filter((field) => field.showInTable !== false),
     [fields],
   );
+  const filteredRecords = React.useMemo(() => {
+    const records = query.data ?? [];
+    const term = search.trim().toLowerCase();
+
+    if (!enableSearch || !term) {
+      return records;
+    }
+
+    return records.filter((record) => {
+      const text =
+        getSearchText?.(record) ??
+        tableFields
+          .map((field) => String((record as Record<string, unknown>)[field.name] ?? ""))
+          .join(" ");
+
+      return text.toLowerCase().includes(term);
+    });
+  }, [enableSearch, getSearchText, query.data, search, tableFields]);
+  const totalRecords = filteredRecords.length;
+  const totalPages = Math.max(1, Math.ceil(totalRecords / pageSize));
+  const currentPage = Math.min(page, totalPages);
+  const paginatedRecords = React.useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return filteredRecords.slice(start, start + pageSize);
+  }, [currentPage, filteredRecords, pageSize]);
 
   const form = useForm<TInput>({
     resolver: zodResolver(schema as never) as Resolver<TInput>,
@@ -220,6 +253,26 @@ export function ResourcePage<
           <CardTitle className="text-base">Records</CardTitle>
         </CardHeader>
         <CardContent>
+          {enableSearch ? (
+            <div className="mb-4 max-w-md">
+              <div className="relative">
+                <Search
+                  className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted"
+                  aria-hidden="true"
+                />
+                <Input
+                  className="pl-9"
+                  value={search}
+                  onChange={(event) => {
+                    setSearch(event.target.value);
+                    setPage(1);
+                  }}
+                  placeholder={searchPlaceholder ?? `Search ${title.toLowerCase()}`}
+                  aria-label={`Search ${title}`}
+                />
+              </div>
+            </div>
+          ) : null}
           {query.isLoading ? (
             <div className="rounded-md border border-dashed border-border bg-surface-muted px-4 py-8 text-center text-sm text-muted">
               Loading records.
@@ -228,7 +281,7 @@ export function ResourcePage<
             <div className="rounded-md border border-dashed border-danger bg-surface-muted px-4 py-8 text-center text-sm text-danger">
               {query.error instanceof Error ? query.error.message : "Unable to load records."}
             </div>
-          ) : query.data?.length ? (
+          ) : filteredRecords.length ? (
             <Table>
               <TableHeader>
                 <TableRow>
@@ -282,10 +335,10 @@ export function ResourcePage<
             </Table>
           ) : (
             <div className="rounded-md border border-dashed border-border bg-surface-muted px-4 py-8 text-center text-sm text-muted">
-              No records to display yet.
+              {query.data?.length ? "No matching records." : "No records to display yet."}
             </div>
           )}
-          {query.data?.length ? (
+          {filteredRecords.length ? (
             <div className="mt-4 flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
               <p className="text-sm text-muted">
                 Showing {(currentPage - 1) * pageSize + 1}-

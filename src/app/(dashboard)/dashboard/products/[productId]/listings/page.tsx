@@ -13,7 +13,11 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { ListingTable } from "@/app/(dashboard)/dashboard/products/[productId]/_components/listing-table";
+import { commoditiesEndpoint } from "@/lib/api/endpoints/commodities";
+import { productAttributesEndpoint } from "@/lib/api/endpoints/product-attributes";
 import { productListingsEndpoint } from "@/lib/api/endpoints/product-listings";
+import { productsEndpoint } from "@/lib/api/endpoints/products";
+import { storageUnitsEndpoint } from "@/lib/api/endpoints/storage-units";
 import { queryKeys } from "@/lib/queries/keys";
 
 export default function ProductListingsPage() {
@@ -24,6 +28,22 @@ export default function ProductListingsPage() {
   const query = useQuery({
     queryKey,
     queryFn: () => productListingsEndpoint.listByProduct(productId),
+  });
+  const productsQuery = useQuery({
+    queryKey: queryKeys.products,
+    queryFn: productsEndpoint.list,
+  });
+  const commoditiesQuery = useQuery({
+    queryKey: queryKeys.commodities,
+    queryFn: commoditiesEndpoint.list,
+  });
+  const attributesQuery = useQuery({
+    queryKey: queryKeys.attributes,
+    queryFn: productAttributesEndpoint.list,
+  });
+  const storageUnitsQuery = useQuery({
+    queryKey: queryKeys.storageUnits,
+    queryFn: storageUnitsEndpoint.list,
   });
 
   return (
@@ -72,6 +92,10 @@ export default function ProductListingsPage() {
               listings={query.data ?? []}
               queryKeysToInvalidate={[queryKey]}
               mode="current"
+              products={productsQuery.data ?? []}
+              commodities={commoditiesQuery.data ?? []}
+              attributes={attributesQuery.data ?? []}
+              storageUnits={storageUnitsQuery.data ?? []}
             />
           )}
         </CardContent>
