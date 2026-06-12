@@ -29,5 +29,5 @@ export type CommodityInput = z.infer<typeof commodityInputSchema>;
 export const commoditiesEndpoint = createResourceEndpoint<Commodity, CommodityInput>(
   "/commodities",
   commoditySchema,
-  { updateMethod: "put" },
+  { updateMethod: "put", listParams: { page: 1, limit: 1000 } },
 );

@@ -12,6 +12,7 @@ export type ResourceEndpoint<TRecord, TCreate, TUpdate = Partial<TCreate>> = {
 
 type ResourceEndpointOptions = {
   updateMethod?: "patch" | "put";
+  listParams?: Record<string, string | number | boolean>;
 };
 
 export function createResourceEndpoint<TRecord, TCreate, TUpdate = Partial<TCreate>>(
@@ -23,7 +24,9 @@ export function createResourceEndpoint<TRecord, TCreate, TUpdate = Partial<TCrea
 
   return {
     async list() {
-      const response = await apiClient.get<unknown>(path);
+      const response = await apiClient.get<unknown>(path, {
+        params: options.listParams,
+      });
       return parseApiList(recordSchema, response);
     },
     async create(payload) {
