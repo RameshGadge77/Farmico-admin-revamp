@@ -47,7 +47,9 @@ function toAttributeDto(payload: Partial<ProductAttributeInput>) {
     ...(name === undefined ? {} : { name }),
     ...(generatedValue === undefined ? {} : { value: generatedValue }),
     ...(type === undefined ? {} : { type }),
-    ...(!shouldSendQuantity || defaultQuantity === "" || defaultQuantity === undefined
+    ...(type !== undefined && !shouldSendQuantity
+      ? { defaultQuantity: null }
+      : defaultQuantity === "" || defaultQuantity === undefined
       ? {}
       : { defaultQuantity }),
   };
