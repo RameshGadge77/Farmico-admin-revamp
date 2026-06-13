@@ -5,6 +5,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ChevronLeft,
   ChevronRight,
+  Check,
+  ChevronsUpDown,
   Pencil,
   Plus,
   RefreshCw,
@@ -41,6 +43,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
+import { cn } from "@/lib/utils";
 import {
   Table,
   TableBody,
@@ -65,6 +68,7 @@ export type ResourceField<TRecord> = {
   label: string;
   type?: FieldType;
   options?: { label: string; value: string }[];
+  searchable?: boolean;
   render?: (record: TRecord) => React.ReactNode;
   shouldShow?: (values: Record<string, unknown>) => boolean;
   showInTable?: boolean;
@@ -89,6 +93,142 @@ type ResourcePageProps<TRecord extends { id: string }, TInput extends Record<str
   renderRowActions?: (record: TRecord) => React.ReactNode;
   getDefaults?: (record?: TRecord) => Partial<TInput>;
 };
+
+function SearchableSelect({
+  id,
+  label,
+  value,
+  options = [],
+  onChange,
+  disabled,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  options?: { label: string; value: string }[];
+  onChange: (value: string) => void;
+  disabled?: boolean;
+}) {
+  const wrapperRef = React.useRef<HTMLDivElement>(null);
+  const [open, setOpen] = React.useState(false);
+  const [search, setSearch] = React.useState("");
+  const selectedOption = options.find((option) => option.value === value);
+  const selectedLabel = selectedOption?.label ?? value;
+  const filteredOptions = React.useMemo(() => {
+    const term = search.trim().toLowerCase();
+
+    if (!term) {
+      return options;
+    }
+
+    return options.filter((option) =>
+      `${option.label} ${option.value}`.toLowerCase().includes(term),
+    );
+  }, [options, search]);
+
+  React.useEffect(() => {
+    if (!open) {
+      return undefined;
+    }
+
+    function handlePointerDown(event: PointerEvent) {
+      if (!wrapperRef.current?.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    }
+
+    document.addEventListener("pointerdown", handlePointerDown);
+    return () => document.removeEventListener("pointerdown", handlePointerDown);
+  }, [open]);
+
+  return (
+    <div ref={wrapperRef} className="relative">
+      <button
+        id={id}
+        type="button"
+        disabled={disabled}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        className={cn(
+          "flex h-10 w-full items-center justify-between gap-2 rounded-md border border-slate-200 bg-white px-3 py-2 text-left text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950 disabled:cursor-not-allowed disabled:opacity-50",
+          !selectedOption && !value && "text-slate-400",
+        )}
+        onClick={() => {
+          setOpen((current) => !current);
+          setSearch("");
+        }}
+      >
+        <span className="truncate">
+          {selectedLabel || `Select ${label}`}
+        </span>
+        <ChevronsUpDown className="size-4 shrink-0 text-muted" aria-hidden="true" />
+      </button>
+      {open ? (
+        <div className="absolute z-50 mt-1 w-full overflow-hidden rounded-md border border-slate-200 bg-white shadow-lg">
+          <div className="border-b border-slate-200 p-2">
+            <div className="relative">
+              <Search
+                className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted"
+                aria-hidden="true"
+              />
+              <Input
+                autoFocus
+                className="h-9 pl-9"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder={`Search ${label.toLowerCase()}`}
+                aria-label={`Search ${label}`}
+              />
+            </div>
+          </div>
+          <div className="max-h-72 overflow-y-auto p-1" role="listbox">
+            <button
+              type="button"
+              className="flex w-full items-center gap-2 rounded-sm px-2 py-2 text-left text-sm text-muted hover:bg-slate-100"
+              onClick={() => {
+                onChange("");
+                setOpen(false);
+              }}
+            >
+              Select {label}
+            </button>
+            {filteredOptions.length ? (
+              filteredOptions.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  role="option"
+                  aria-selected={option.value === value}
+                  className="flex w-full items-center gap-2 rounded-sm px-2 py-2 text-left text-sm hover:bg-slate-100"
+                  onClick={() => {
+                    onChange(option.value);
+                    setOpen(false);
+                    setSearch("");
+                  }}
+                >
+                  <Check
+                    className={cn(
+                      "size-4 shrink-0",
+                      option.value === value ? "opacity-100" : "opacity-0",
+                    )}
+                    aria-hidden="true"
+                  />
+                  <span className="min-w-0 flex-1 truncate" title={option.label}>
+                    {option.label}
+                  </span>
+                </button>
+              ))
+            ) : (
+              <div className="px-3 py-6 text-center text-sm text-muted">
+                No options found.
+              </div>
+            )}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
 
 export function ResourcePage<
   TRecord extends { id: string },
@@ -440,17 +580,44 @@ export function ResourcePage<
                         <>
                           <Label htmlFor={field.name}>{field.label}</Label>
                           {fieldType === "select" ? (
-                            <NativeSelect id={field.name} {...form.register(field.name as never)}>
-                              <option value="">Select {field.label}</option>
-                              {selectedValue && !selectedOptionExists ? (
-                                <option value={selectedValue}>{selectedValue}</option>
-                              ) : null}
-                              {field.options?.map((option) => (
-                                <option key={option.value} value={option.value}>
-                                  {option.label}
-                                </option>
-                              ))}
-                            </NativeSelect>
+                            field.searchable !== false ? (
+                              <Controller
+                                control={form.control}
+                                name={field.name as never}
+                                render={({ field: selectField }) => (
+                                  <SearchableSelect
+                                    id={field.name}
+                                    label={field.label}
+                                    value={String(selectField.value ?? "")}
+                                    options={
+                                      selectedValue && !selectedOptionExists
+                                        ? [
+                                            {
+                                              label: selectedValue,
+                                              value: selectedValue,
+                                            },
+                                            ...(field.options ?? []),
+                                          ]
+                                        : field.options
+                                    }
+                                    onChange={selectField.onChange}
+                                    disabled={selectField.disabled}
+                                  />
+                                )}
+                              />
+                            ) : (
+                              <NativeSelect id={field.name} {...form.register(field.name as never)}>
+                                <option value="">Select {field.label}</option>
+                                {selectedValue && !selectedOptionExists ? (
+                                  <option value={selectedValue}>{selectedValue}</option>
+                                ) : null}
+                                {field.options?.map((option) => (
+                                  <option key={option.value} value={option.value}>
+                                    {option.label}
+                                  </option>
+                                ))}
+                              </NativeSelect>
+                            )
                           ) : (
                             <Input
                               id={field.name}

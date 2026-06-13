@@ -1,7 +1,11 @@
 import { z } from "zod";
 
 import { apiClient } from "@/lib/api/client";
-import { mutationResponseSchema, parseApiList } from "@/lib/api/schemas";
+import {
+  ADMIN_LIST_PARAMS,
+  mutationResponseSchema,
+  parseApiList,
+} from "@/lib/api/schemas";
 
 import { userSchema } from "./users";
 
@@ -42,7 +46,7 @@ function banPath(targetType: BanInput["targetType"], target: string, action: "ba
 export const bansEndpoint = {
   async list() {
     const response = await apiClient.get<unknown>("/users", {
-      params: { status: "inactive" },
+      params: { ...ADMIN_LIST_PARAMS, status: "inactive" },
     });
     const bannedUsers = parseApiList(userSchema, response);
 

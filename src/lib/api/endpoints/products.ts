@@ -1,7 +1,11 @@
 import { z } from "zod";
 
 import { apiClient } from "@/lib/api/client";
-import { mutationResponseSchema, parseApiList } from "@/lib/api/schemas";
+import {
+  ADMIN_LIST_PARAMS,
+  mutationResponseSchema,
+  parseApiList,
+} from "@/lib/api/schemas";
 
 export const productSchema = z
   .preprocess((value) => {
@@ -97,7 +101,9 @@ function toSkuDto(payload: SkuInput) {
 
 export const productsEndpoint = {
   async list() {
-    const response = await apiClient.get<unknown>("/products");
+    const response = await apiClient.get<unknown>("/products", {
+      params: ADMIN_LIST_PARAMS,
+    });
     return parseApiList(productSchema, response);
   },
   async create(payload: ProductInput) {
@@ -122,7 +128,9 @@ export const productsEndpoint = {
 
 export const skusEndpoint = {
   async list() {
-    const response = await apiClient.get<unknown>("/products/admin/skus");
+    const response = await apiClient.get<unknown>("/products/admin/skus", {
+      params: ADMIN_LIST_PARAMS,
+    });
     return parseApiList(skuSchema, response);
   },
   async create(payload: SkuInput) {

@@ -1,7 +1,11 @@
 import { z } from "zod";
 
 import { apiClient } from "@/lib/api/client";
-import { mutationResponseSchema, parseApiList } from "@/lib/api/schemas";
+import {
+  ADMIN_LIST_PARAMS,
+  mutationResponseSchema,
+  parseApiList,
+} from "@/lib/api/schemas";
 
 const userObjectSchema = z.object({
   id: z.union([z.string(), z.number()]).transform(String),
@@ -185,7 +189,7 @@ export type FundRequest = z.infer<typeof fundRequestSchema>;
 export const usersEndpoint = {
   async list() {
     const response = await apiClient.get<unknown>("/users", {
-      params: { page: 1, limit: 1000 },
+      params: ADMIN_LIST_PARAMS,
     });
     return parseApiList(userSchema, response);
   },

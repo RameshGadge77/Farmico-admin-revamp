@@ -1,7 +1,11 @@
 import { z } from "zod";
 
 import { apiClient } from "@/lib/api/client";
-import { mutationResponseSchema, parseApiList } from "@/lib/api/schemas";
+import {
+  ADMIN_LIST_PARAMS,
+  mutationResponseSchema,
+  parseApiList,
+} from "@/lib/api/schemas";
 
 export const adminRecordSchema = z
   .preprocess((value) => {
@@ -36,7 +40,9 @@ export type AdminInput = z.infer<typeof adminInputSchema>;
 
 export const adminsEndpoint = {
   async list() {
-    const response = await apiClient.get<unknown>("/auth/admins");
+    const response = await apiClient.get<unknown>("/auth/admins", {
+      params: ADMIN_LIST_PARAMS,
+    });
     return parseApiList(adminRecordSchema, response);
   },
   async create(payload: AdminInput) {

@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+export const ADMIN_LIST_PARAMS = { page: 1, limit: 1000 } as const;
+
 export const idSchema = z.union([z.string(), z.number()]).transform(String);
 
 export const mongoIdSchema = z

@@ -1,7 +1,11 @@
 import { z } from "zod";
 
 import { apiClient } from "@/lib/api/client";
-import { mutationResponseSchema, parseApiList } from "@/lib/api/schemas";
+import {
+  ADMIN_LIST_PARAMS,
+  mutationResponseSchema,
+  parseApiList,
+} from "@/lib/api/schemas";
 
 export const storageUnitSchema = z
   .preprocess((value) => {
@@ -90,7 +94,9 @@ function toStorageUnitDto(payload: Partial<StorageUnitInput>) {
 
 export const storageUnitsEndpoint = {
   async list() {
-    const response = await apiClient.get<unknown>("/storage-units");
+    const response = await apiClient.get<unknown>("/storage-units", {
+      params: ADMIN_LIST_PARAMS,
+    });
     return parseApiList(storageUnitSchema, response);
   },
   async create(payload: StorageUnitInput) {

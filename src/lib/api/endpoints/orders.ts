@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { apiClient } from "@/lib/api/client";
-import { parseApiList } from "@/lib/api/schemas";
+import { ADMIN_LIST_PARAMS, parseApiList } from "@/lib/api/schemas";
 
 export const orderSchema = z
   .object({
@@ -17,6 +17,8 @@ export const orderSchema = z
 export type OrderRecord = z.infer<typeof orderSchema>;
 
 export async function listOrders() {
-  const response = await apiClient.get<unknown>("/orders");
+  const response = await apiClient.get<unknown>("/orders", {
+    params: ADMIN_LIST_PARAMS,
+  });
   return parseApiList(orderSchema, response);
 }

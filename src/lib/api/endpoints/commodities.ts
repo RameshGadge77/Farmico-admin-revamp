@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { ADMIN_LIST_PARAMS } from "@/lib/api/schemas";
+
 import { createResourceEndpoint } from "./resource";
 
 export const commoditySchema = z
@@ -29,5 +31,5 @@ export type CommodityInput = z.infer<typeof commodityInputSchema>;
 export const commoditiesEndpoint = createResourceEndpoint<Commodity, CommodityInput>(
   "/commodities",
   commoditySchema,
-  { updateMethod: "put", listParams: { page: 1, limit: 1000 } },
+  { updateMethod: "put", listParams: ADMIN_LIST_PARAMS },
 );
