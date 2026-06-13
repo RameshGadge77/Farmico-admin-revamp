@@ -19,6 +19,7 @@ export default function AttributesPage() {
         {
           name: "value",
           label: "Value",
+          showInTable: false,
           showInCreate: false,
           showInEdit: false,
         },

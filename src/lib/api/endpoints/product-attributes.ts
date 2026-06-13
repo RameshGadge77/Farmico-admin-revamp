@@ -34,13 +34,13 @@ export type ProductAttributeInput = z.infer<typeof productAttributeInputSchema>;
 function toAttributeDto(payload: Partial<ProductAttributeInput>) {
   const { defaultQuantity, name, value, type, ...rest } = payload;
   const shouldSendQuantity = type === "packaging";
+  const generatedFromName = generateAttributeValue(
+    shouldSendQuantity && defaultQuantity !== "" && defaultQuantity !== undefined
+      ? `${name ?? ""}_${defaultQuantity}`
+      : name,
+  );
   const generatedValue =
-    value?.trim() ||
-    generateAttributeValue(
-      shouldSendQuantity && defaultQuantity !== "" && defaultQuantity !== undefined
-        ? `${name ?? ""}_${defaultQuantity}`
-        : name,
-    );
+    name !== undefined ? generatedFromName : value?.trim() || generatedFromName;
 
   return {
     ...rest,
