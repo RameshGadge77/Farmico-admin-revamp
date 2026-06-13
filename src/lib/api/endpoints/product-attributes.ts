@@ -1,11 +1,7 @@
 import { z } from "zod";
 
 import { apiClient } from "@/lib/api/client";
-import {
-  ADMIN_LIST_PARAMS,
-  mutationResponseSchema,
-  parseApiList,
-} from "@/lib/api/schemas";
+import { mutationResponseSchema, parseApiList } from "@/lib/api/schemas";
 
 export const productAttributeSchema = z
   .preprocess((value) => {
@@ -69,9 +65,7 @@ function generateAttributeValue(name?: string) {
 
 export const productAttributesEndpoint = {
   async list() {
-    const response = await apiClient.get<unknown>("/product-attributes", {
-      params: ADMIN_LIST_PARAMS,
-    });
+    const response = await apiClient.get<unknown>("/product-attributes");
     return parseApiList(productAttributeSchema, response);
   },
   async create(payload: ProductAttributeInput) {
