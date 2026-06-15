@@ -129,6 +129,11 @@ export const productListingSchema = z
           .catch(undefined),
         stage1RejectionReason: z.string().optional().catch(undefined),
         stage2RejectionReason: z.string().optional().catch(undefined),
+        qualityScore: z.number().optional().catch(undefined),
+        qualityGrade: z.string().optional().catch(undefined),
+        qualityPass: z.boolean().optional().catch(undefined),
+        benchmarkConfidence: z.number().optional().catch(undefined),
+        lastQualityTestedAt: z.string().optional().catch(undefined),
         createdAt: z.string().optional().catch(undefined),
       })
       .passthrough(),
@@ -172,6 +177,12 @@ function toListingUpdateDto(payload: Partial<ListingUpdateInput>) {
 }
 
 export const productListingsEndpoint = {
+  async listV2(params?: { limit?: number }) {
+    const response = await apiClient.get<unknown>("/product-listings/v2", {
+      params,
+    });
+    return parseApiList(productListingSchema, response);
+  },
   async listByProduct(productId: string) {
     const response = await apiClient.get<unknown>(
       `/product-listings/product/${encodeURIComponent(productId)}`,
