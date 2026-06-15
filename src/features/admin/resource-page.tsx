@@ -142,7 +142,7 @@ function SearchableSelect({
   }, [open]);
 
   return (
-    <div ref={wrapperRef} className="relative">
+    <div ref={wrapperRef} className="relative min-w-0">
       <button
         id={id}
         type="button"
@@ -150,7 +150,7 @@ function SearchableSelect({
         aria-haspopup="listbox"
         aria-expanded={open}
         className={cn(
-          "flex h-10 w-full items-center justify-between gap-2 rounded-md border border-slate-200 bg-white px-3 py-2 text-left text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950 disabled:cursor-not-allowed disabled:opacity-50",
+          "flex h-10 w-full min-w-0 items-center justify-between gap-2 overflow-hidden rounded-md border border-slate-200 bg-white px-3 py-2 text-left text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950 disabled:cursor-not-allowed disabled:opacity-50",
           !selectedOption && !value && "text-slate-400",
         )}
         onClick={() => {
@@ -158,7 +158,7 @@ function SearchableSelect({
           setSearch("");
         }}
       >
-        <span className="truncate">
+        <span className="min-w-0 flex-1 truncate">
           {selectedLabel || `Select ${label}`}
         </span>
         <ChevronsUpDown className="size-4 shrink-0 text-muted" aria-hidden="true" />
@@ -534,7 +534,7 @@ export function ResourcePage<
       </Card>
 
       <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-        <DialogContent>
+        <DialogContent className="max-w-2xl">
           <DialogHeader>
             <DialogTitle>{editingRecord ? `Edit ${title}` : `Add ${title}`}</DialogTitle>
             <DialogDescription>
@@ -559,7 +559,7 @@ export function ResourcePage<
                   );
 
                   return (
-                    <div className="space-y-2" key={field.name}>
+                    <div className="min-w-0 space-y-2" key={field.name}>
                       {fieldType === "checkbox" ? (
                         <Controller
                           control={form.control}
@@ -622,6 +622,7 @@ export function ResourcePage<
                             <Input
                               id={field.name}
                               type={fieldType}
+                              step={fieldType === "number" ? "any" : undefined}
                               {...form.register(field.name as never)}
                             />
                           )}
