@@ -39,6 +39,11 @@ export const dashboardNavGroups: DashboardNavGroup[] = [
   {
     label: "Products",
     items: [
+      {
+        href: "/dashboard/products/pending-listings",
+        label: "Pending Listings",
+        icon: ClipboardCheck,
+      },
       { href: "/dashboard/commodities", label: "Commodities", icon: Boxes },
       { href: "/dashboard/products", label: "Products", icon: Package },
       { href: "/dashboard/products/create-sku", label: "Create SKU", icon: PackagePlus },

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Check, Download, Pencil, Trash2, X } from "lucide-react";
+import { Check, Eye, ExternalLink, FileText, Pencil, PlayCircle, Trash2, X } from "lucide-react";
 import * as React from "react";
 import { toast } from "sonner";
 
@@ -143,22 +143,104 @@ function shortSkuId(value: string) {
   return value.slice(0, 6);
 }
 
-function mediaLinks(urls: string[], label: string) {
+function hasAnyMedia(listing: ProductListing) {
+  return listing.images.length > 0 || listing.documents.length > 0 || listing.videos.length > 0;
+}
+
+function getFileExtension(url: string) {
+  const cleanUrl = url.split("?")[0] ?? "";
+  const segments = cleanUrl.split(".");
+  return segments.length > 1 ? String(segments.at(-1) ?? "").toLowerCase() : "";
+}
+
+function MediaSection({
+  title,
+  urls,
+  type,
+}: {
+  title: string;
+  urls: string[];
+  type: "images" | "documents" | "videos";
+}) {
   if (!urls.length) {
-    return <span className="text-muted">None</span>;
+    return (
+      <div className="space-y-2">
+        <p className="text-sm font-medium text-foreground">{title}</p>
+        <p className="text-sm text-muted">No {title.toLowerCase()} uploaded.</p>
+      </div>
+    );
   }
 
   return (
-    <div className="flex flex-wrap gap-2">
-      {urls.map((url, index) => (
-        <Button asChild key={`${url}-${index}`} size="sm" variant="outline">
-          <a href={url} target="_blank" rel="noreferrer" download>
-            <Download aria-hidden="true" />
-            {label} {index + 1}
+    <div className="space-y-2">
+      <p className="text-sm font-medium text-foreground">{title}</p>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        {urls.map((url, index) => (
+          <a
+            key={`${title}-${url}-${index}`}
+            href={url}
+            target="_blank"
+            rel="noreferrer"
+            className="group block overflow-hidden rounded-lg border border-border bg-surface-muted transition-colors hover:border-primary/40 hover:bg-surface"
+          >
+            {type === "images" ? (
+              <img
+                src={url}
+                alt={`${title} ${index + 1}`}
+                className="h-44 w-full object-cover"
+              />
+            ) : null}
+            {type === "videos" ? (
+              <div className="flex h-44 items-center justify-center bg-black/90 text-white">
+                <PlayCircle className="size-10" aria-hidden="true" />
+              </div>
+            ) : null}
+            {type === "documents" ? (
+              <div className="flex h-44 items-center justify-center bg-surface text-muted">
+                <FileText className="size-10" aria-hidden="true" />
+              </div>
+            ) : null}
+            <div className="flex items-center justify-between border-t border-border px-3 py-2 text-sm">
+              <span className="font-medium text-foreground">
+                {title} {index + 1}
+                {type === "documents" ? ` (${getFileExtension(url) || "file"})` : ""}
+              </span>
+              <ExternalLink aria-hidden="true" className="size-4 text-muted group-hover:text-foreground" />
+            </div>
           </a>
-        </Button>
-      ))}
+        ))}
+      </div>
     </div>
+  );
+}
+
+function MediaDetailsDialog({
+  listing,
+  isOpen,
+  onOpenChange,
+}: {
+  listing?: ProductListing;
+  isOpen: boolean;
+  onOpenChange(open: boolean): void;
+}) {
+  return (
+    <Dialog open={isOpen} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[80vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>Media Details</DialogTitle>
+          <DialogDescription>
+            Review uploaded files before approving or rejecting this listing.
+          </DialogDescription>
+        </DialogHeader>
+        {listing ? (
+          <div className="space-y-4">
+            <MediaSection title="Images" urls={listing.images} type="images" />
+            <MediaSection title="Documents" urls={listing.documents} type="documents" />
+            <MediaSection title="Videos" urls={listing.videos} type="videos" />
+          </div>
+        ) : null}
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -371,8 +453,10 @@ export function ListingTable({
   const [editingListing, setEditingListing] = React.useState<ProductListing>();
   const [deletingListing, setDeletingListing] = React.useState<ProductListing>();
   const [rejectingListing, setRejectingListing] = React.useState<ProductListing>();
+  const [mediaListing, setMediaListing] = React.useState<ProductListing>();
   const showDescription = mode !== "pending" || stage !== "pending_stage1";
   const showMedia = mode === "pending" && stage !== "pending_stage1";
+  const showCreatedAt = mode === "pending";
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => productListingsEndpoint.remove(id),
@@ -420,6 +504,7 @@ export function ListingTable({
         <Table>
           <TableHeader>
             <TableRow>
+              {showCreatedAt ? <TableHead>Submitted</TableHead> : null}
               <TableHead>SKU</TableHead>
               <TableHead>Product</TableHead>
               <TableHead>Seller</TableHead>
@@ -434,11 +519,7 @@ export function ListingTable({
               <TableHead>Stage</TableHead>
               {showDescription ? <TableHead>Description</TableHead> : null}
               {showMedia ? (
-                <>
-                  <TableHead>Images</TableHead>
-                  <TableHead>Documents</TableHead>
-                  <TableHead>Videos</TableHead>
-                </>
+                <TableHead>Media</TableHead>
               ) : null}
               <TableHead className="text-right">Actions</TableHead>
             </TableRow>
@@ -446,6 +527,7 @@ export function ListingTable({
           <TableBody>
             {listings.map((listing) => (
               <TableRow key={listing.id}>
+                {showCreatedAt ? <TableCell>{listing.createdAtLabel || "--"}</TableCell> : null}
                 <TableCell title={listing.skuId}>{shortSkuId(listing.skuId)}</TableCell>
                 <TableCell>
                   {formatProductName(listing, products, commodities, attributes)}
@@ -464,11 +546,18 @@ export function ListingTable({
                   <TableCell className="max-w-64">{listing.description ?? ""}</TableCell>
                 ) : null}
                 {showMedia ? (
-                  <>
-                    <TableCell>{mediaLinks(listing.images, "Image")}</TableCell>
-                    <TableCell>{mediaLinks(listing.documents, "Document")}</TableCell>
-                    <TableCell>{mediaLinks(listing.videos, "Video")}</TableCell>
-                  </>
+                  <TableCell>
+                    <Button
+                      size="sm"
+                      type="button"
+                      variant="outline"
+                      disabled={!hasAnyMedia(listing)}
+                      onClick={() => setMediaListing(listing)}
+                    >
+                      <Eye aria-hidden="true" />
+                      Media Details
+                    </Button>
+                  </TableCell>
                 ) : null}
                 <TableCell>
                   <div className="flex justify-end gap-2">
@@ -585,6 +674,15 @@ export function ListingTable({
           }
         }}
         queryKeysToInvalidate={queryKeysToInvalidate}
+      />
+      <MediaDetailsDialog
+        listing={mediaListing}
+        isOpen={Boolean(mediaListing)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setMediaListing(undefined);
+          }
+        }}
       />
     </>
   );
