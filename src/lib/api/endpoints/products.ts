@@ -90,12 +90,16 @@ function toProductDto(payload: Partial<ProductInput>) {
   return payload;
 }
 
-function toSkuDto(payload: SkuInput) {
+function toSkuDto(payload: Partial<SkuInput>) {
   const { bestBefore, ...rest } = payload;
 
   return {
     ...rest,
-    ...(bestBefore ? { bestBefore } : {}),
+    ...(bestBefore === ""
+      ? { bestBefore: undefined }
+      : bestBefore
+        ? { bestBefore }
+        : {}),
   };
 }
 
@@ -141,9 +145,11 @@ export const skusEndpoint = {
     return mutationResponseSchema.parse(response);
   },
   async update(id: string, payload: Partial<SkuInput>) {
-    void id;
-    void payload;
-    throw new Error("SKU updates are not exposed by the backend.");
+    const response = await apiClient.put<unknown, ReturnType<typeof toSkuDto>>(
+      `/products/admin/skus/${encodeURIComponent(id)}`,
+      toSkuDto(payload),
+    );
+    return mutationResponseSchema.parse(response);
   },
   async remove(id: string) {
     const response = await apiClient.delete<unknown>(

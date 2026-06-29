@@ -12,6 +12,7 @@ type PopulatedReference = {
   id?: unknown;
   name?: unknown;
   value?: unknown;
+  defaultQuantity?: unknown;
   storeId?: unknown;
   type?: unknown;
   address?: {
@@ -45,12 +46,37 @@ function getReferenceDisplay(value: unknown) {
   return String(value ?? "");
 }
 
+function getReferenceId(value: unknown) {
+  if (value && typeof value === "object") {
+    const reference = value as PopulatedReference;
+    return String(reference.id ?? reference._id ?? "");
+  }
+
+  return String(value ?? "");
+}
+
+function getPackagingDisplay(value: unknown) {
+  if (value && typeof value === "object") {
+    const reference = value as PopulatedReference;
+    const name = getReferenceDisplay(reference);
+    const quantity = reference.defaultQuantity;
+
+    if (name && quantity != null && quantity !== "") {
+      return `${quantity}/${name}`;
+    }
+
+    return name;
+  }
+
+  return String(value ?? "");
+}
+
 function getProductOptionLabel(product: Awaited<ReturnType<typeof productsEndpoint.list>>[number]) {
   const name = product.name === "Unnamed product" ? "" : product.name;
   const attributes = [
     getReferenceDisplay(product.commodity),
     getReferenceDisplay(product.category),
-    getReferenceDisplay(product.packagingUnit),
+    getPackagingDisplay(product.packagingUnit),
     getReferenceDisplay(product.qualityType),
   ].filter(Boolean);
 
@@ -71,7 +97,7 @@ function getOptionLabel(
   options: { label: string; value: string }[],
   value: unknown,
 ) {
-  const id = getReferenceDisplay(value);
+  const id = getReferenceId(value);
   return options.find((option) => option.value === id)?.label;
 }
 
@@ -144,7 +170,10 @@ export default function CreateSkuPage() {
           label: "Product",
           type: "select",
           options: productOptions,
-          render: (record) => getReferenceDisplay(record.productId) || record.product,
+          render: (record) =>
+            getOptionLabel(productOptions, record.productId) ||
+            getReferenceDisplay(record.productId) ||
+            record.product,
         },
         {
           name: "storageUnit",
@@ -178,14 +207,8 @@ export default function CreateSkuPage() {
       remove={skusEndpoint.remove}
       getDefaults={(record) => ({
         receiptId: record?.receiptId ?? "",
-        productId:
-          typeof record?.productId === "object" && record.productId
-            ? String((record.productId as { _id?: unknown })._id ?? "")
-            : String(record?.productId ?? ""),
-        storageUnit:
-          typeof record?.storageUnit === "object" && record.storageUnit
-            ? String((record.storageUnit as { _id?: unknown })._id ?? "")
-            : String(record?.storageUnit ?? ""),
+        productId: getReferenceId(record?.productId),
+        storageUnit: getReferenceId(record?.storageUnit),
         bestBefore: toDateInputValue(record?.bestBefore),
         brandName: record?.brandName ?? "",
       })}
