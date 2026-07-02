@@ -1,5 +1,7 @@
 export const queryKeys = {
   dashboard: ["dashboard"] as const,
+  dealRooms: (page: number, limit: number, search: string, status: string) =>
+    ["deal-rooms", page, limit, search, status] as const,
   admins: ["admins"] as const,
   attributes: ["attributes"] as const,
   commodities: ["commodities"] as const,
@@ -15,6 +17,8 @@ export const queryKeys = {
   users: ["users"] as const,
   pendingUsers: ["users", "pending"] as const,
   funds: ["users", "funds"] as const,
+  fundLeadForms: (page: number, limit: number, search: string) =>
+    ["users", "fund-lead-forms", page, limit, search] as const,
   bans: ["bans"] as const,
   orders: ["orders"] as const,
 };

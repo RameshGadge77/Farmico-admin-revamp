@@ -3,7 +3,9 @@ import {
   Building2,
   CircleDollarSign,
   ClipboardCheck,
+  FileText,
   Gauge,
+  Handshake,
   Package,
   PackagePlus,
   Settings2,
@@ -34,7 +36,12 @@ export const dashboardNavGroups: DashboardNavGroup[] = [
       { href: "/dashboard/users", label: "Users", icon: Users },
       { href: "/dashboard/users/pending", label: "Pending Users", icon: ClipboardCheck },
       { href: "/dashboard/users/funds", label: "Funds", icon: CircleDollarSign },
+      { href: "/dashboard/users/lead-forms", label: "Lead Forms", icon: FileText },
     ],
+  },
+  {
+    label: "Operations",
+    items: [{ href: "/dashboard/deal-rooms", label: "Deal Rooms", icon: Handshake }],
   },
   {
     label: "Products",

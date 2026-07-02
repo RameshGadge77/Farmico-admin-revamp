@@ -186,6 +186,75 @@ export type UserInput = z.infer<typeof userInputSchema>;
 export type PendingUser = z.infer<typeof pendingUserSchema>;
 export type FundRequest = z.infer<typeof fundRequestSchema>;
 
+const leadFormUserSchema = z
+  .object({
+    _id: z.union([z.string(), z.number()]).transform(String).optional(),
+    id: z.union([z.string(), z.number()]).transform(String).optional(),
+    name: z.string().optional(),
+    fullName: z.string().optional(),
+    email: z.string().optional(),
+    phone: z.string().optional(),
+  })
+  .passthrough();
+
+export const fundLeadFormSchema = z
+  .preprocess((value) => {
+    if (value && typeof value === "object") {
+      const record = value as { id?: unknown; _id?: unknown };
+      return { ...record, id: record.id ?? record._id };
+    }
+    return value;
+  }, z.object({
+    id: z.union([z.string(), z.number()]).transform(String),
+    _id: z.union([z.string(), z.number()]).transform(String).optional(),
+    userId: z.union([z.string(), leadFormUserSchema]).nullable().optional(),
+    name: z.string().catch("Unnamed lead"),
+    phoneNumber: z.string().catch(""),
+    email: z.string().catch(""),
+    city: z.string().optional().catch(undefined),
+    productsInterested: z.array(z.string()).optional().catch([]),
+    interestedInTradeFinance: z.boolean().nullable().optional(),
+    description: z.string().optional().catch(undefined),
+    createdAt: z.string().optional().catch(undefined),
+    updatedAt: z.string().optional().catch(undefined),
+  }).passthrough())
+  .transform((value) => {
+    const user =
+      typeof value.userId === "object" && value.userId
+        ? [
+            value.userId.name ?? value.userId.fullName,
+            value.userId.email,
+            value.userId.phone,
+          ]
+            .filter(Boolean)
+            .join(" - ")
+        : undefined;
+
+    return {
+      ...value,
+      user: user || (value.userId ? String(value.userId) : "Anonymous"),
+    };
+  });
+
+const fundLeadFormsResponseSchema = z.object({
+  leads: z.array(fundLeadFormSchema),
+  pagination: z
+    .object({
+      page: z.number().catch(1),
+      limit: z.number().catch(20),
+      total: z.number().catch(0),
+      totalPages: z.number().catch(1),
+    })
+    .catch({
+      page: 1,
+      limit: 20,
+      total: 0,
+      totalPages: 1,
+    }),
+});
+
+export type FundLeadForm = z.infer<typeof fundLeadFormSchema>;
+
 export const usersEndpoint = {
   async list() {
     const response = await apiClient.get<unknown>("/users", {
@@ -273,5 +342,22 @@ export const fundsEndpoint = {
       { requestId: id, action: "REJECTED", adminComments: reason },
     );
     return mutationResponseSchema.parse(response);
+  },
+};
+
+export const fundLeadFormsEndpoint = {
+  async list({
+    page = 1,
+    limit = 20,
+    search = "",
+  }: {
+    page?: number;
+    limit?: number;
+    search?: string;
+  }) {
+    const response = await apiClient.get<unknown>("/funds/lead-form/admin", {
+      params: { page, limit, search: search.trim() || undefined },
+    });
+    return fundLeadFormsResponseSchema.parse(response);
   },
 };
