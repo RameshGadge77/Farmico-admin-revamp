@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, RefreshCw, Search } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, RefreshCw, Search } from "lucide-react";
 import * as React from "react";
 
 import { Badge } from "@/components/ui/badge";
@@ -26,6 +26,7 @@ import {
   fundLeadFormsEndpoint,
   type FundLeadForm,
 } from "@/lib/api/endpoints/users";
+import { csvDateStamp, downloadCsv, type CsvRow } from "@/lib/csv";
 import { queryKeys } from "@/lib/queries/keys";
 
 function formatDate(value?: string) {
@@ -62,10 +63,27 @@ function getTradeFinanceLabel(value: FundLeadForm["interestedInTradeFinance"]) {
   return "Not specified";
 }
 
+function buildLeadFormCsvRows(leads: FundLeadForm[]): CsvRow[] {
+  return leads.map((lead) => ({
+    "Lead ID": lead.id,
+    Name: lead.name,
+    Phone: lead.phoneNumber,
+    Email: lead.email,
+    City: lead.city ?? "",
+    Products: formatProducts(lead),
+    "Trade Finance": getTradeFinanceLabel(lead.interestedInTradeFinance),
+    User: lead.user,
+    Description: lead.description ?? "",
+    "Created At": formatDate(lead.createdAt),
+    "Updated At": formatDate(lead.updatedAt ?? lead.createdAt),
+  }));
+}
+
 export default function LeadFormsPage() {
   const [page, setPage] = React.useState(1);
   const [pageSize, setPageSize] = React.useState(20);
   const [search, setSearch] = React.useState("");
+  const [isExporting, setIsExporting] = React.useState(false);
   const deferredSearch = React.useDeferredValue(search.trim());
 
   const query = useQuery({
@@ -86,6 +104,29 @@ export default function LeadFormsPage() {
   const firstRecord = total ? (currentPage - 1) * pageSize + 1 : 0;
   const lastRecord = Math.min(currentPage * pageSize, total);
 
+  const handleDownloadCsv = async () => {
+    try {
+      setIsExporting(true);
+      const exportLimit = Math.max(total, pageSize, leads.length, 1);
+      const response = await fundLeadFormsEndpoint.list({
+        page: 1,
+        limit: exportLimit,
+        search: deferredSearch,
+      });
+
+      downloadCsv(
+        `lead-forms-${csvDateStamp()}.csv`,
+        buildLeadFormCsvRows(response.leads),
+      );
+    } catch (error) {
+      window.alert(
+        error instanceof Error ? error.message : "Unable to download lead forms CSV.",
+      );
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
@@ -98,10 +139,20 @@ export default function LeadFormsPage() {
             Review fund lead forms submitted by users and anonymous visitors.
           </p>
         </div>
-        <Button variant="outline" onClick={() => query.refetch()}>
-          <RefreshCw aria-hidden="true" />
-          Refresh
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            onClick={handleDownloadCsv}
+            disabled={!total || query.isLoading || isExporting}
+          >
+            <Download aria-hidden="true" />
+            {isExporting ? "Downloading" : "Download CSV"}
+          </Button>
+          <Button variant="outline" onClick={() => query.refetch()}>
+            <RefreshCw aria-hidden="true" />
+            Refresh
+          </Button>
+        </div>
       </div>
 
       <Card className="bg-surface">

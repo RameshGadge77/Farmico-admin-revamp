@@ -62,14 +62,7 @@ function getLicenseText(record: {
   activeLicense?: unknown;
   licenses?: unknown;
 }) {
-  const activeLicense = getObject(record.activeLicense);
-  const licenses = Array.isArray(record.licenses)
-    ? record.licenses.map(getObject).filter(Boolean)
-    : [];
-  const license =
-    activeLicense ??
-    licenses.find((item) => String(item?.status ?? "").toLowerCase() === "active") ??
-    licenses[0];
+  const license = getActiveLicense(record);
 
   if (!license) {
     return "No license";
@@ -79,6 +72,45 @@ function getLicenseText(record: {
   const status = typeof license.status === "string" ? titleCase(license.status) : undefined;
 
   return status ? `${type} (${status})` : type;
+}
+
+function getActiveLicense(record: {
+  activeLicense?: unknown;
+  licenses?: unknown;
+}) {
+  const activeLicense = getObject(record.activeLicense);
+  const licenses = Array.isArray(record.licenses)
+    ? record.licenses.map(getObject).filter(Boolean)
+    : [];
+
+  return (
+    activeLicense ??
+    licenses.find((item) => String(item?.status ?? "").toLowerCase() === "active") ??
+    licenses[0]
+  );
+}
+
+function getLicenseCategory(record: {
+  activeLicense?: unknown;
+  licenses?: unknown;
+}) {
+  const license = getActiveLicense(record);
+  const type = typeof license?.type === "string" ? license.type.toLowerCase() : "";
+
+  if (type === "basic") {
+    return "buyer";
+  }
+  if (type === "premium") {
+    return "seller";
+  }
+  if (type === "enterprise") {
+    return "buyer_seller";
+  }
+  if (type === "broker") {
+    return "broker";
+  }
+
+  return "";
 }
 
 function getAvailableFunds(record: {
@@ -110,6 +142,7 @@ export const userSchema = z.preprocess(
 ).transform((record) => ({
   ...record,
   license: getLicenseText(record),
+  licenseCategory: getLicenseCategory(record),
   availableFunds: getAvailableFunds(record),
 }));
 

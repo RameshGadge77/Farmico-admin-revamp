@@ -90,6 +90,8 @@ type ResourcePageProps<TRecord extends { id: string }, TInput extends Record<str
   enableSearch?: boolean;
   getSearchText?: (record: TRecord) => string;
   searchPlaceholder?: string;
+  filters?: React.ReactNode;
+  filterRecord?: (record: TRecord) => boolean;
   renderRowActions?: (record: TRecord) => React.ReactNode;
   getDefaults?: (record?: TRecord) => Partial<TInput>;
 };
@@ -247,6 +249,8 @@ export function ResourcePage<
   enableSearch = false,
   getSearchText,
   searchPlaceholder,
+  filters,
+  filterRecord,
   renderRowActions,
   getDefaults,
 }: ResourcePageProps<TRecord, TInput>) {
@@ -267,11 +271,15 @@ export function ResourcePage<
     const records = query.data ?? [];
     const term = search.trim().toLowerCase();
 
-    if (!enableSearch || !term) {
-      return records;
-    }
-
     return records.filter((record) => {
+      if (filterRecord && !filterRecord(record)) {
+        return false;
+      }
+
+      if (!enableSearch || !term) {
+        return true;
+      }
+
       const text =
         getSearchText?.(record) ??
         tableFields
@@ -280,7 +288,7 @@ export function ResourcePage<
 
       return text.toLowerCase().includes(term);
     });
-  }, [enableSearch, getSearchText, query.data, search, tableFields]);
+  }, [enableSearch, filterRecord, getSearchText, query.data, search, tableFields]);
   const totalRecords = filteredRecords.length;
   const totalPages = Math.max(1, Math.ceil(totalRecords / pageSize));
   const currentPage = Math.min(page, totalPages);
@@ -393,24 +401,31 @@ export function ResourcePage<
           <CardTitle className="text-base">Records</CardTitle>
         </CardHeader>
         <CardContent>
-          {enableSearch ? (
-            <div className="mb-4 max-w-md">
-              <div className="relative">
-                <Search
-                  className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted"
-                  aria-hidden="true"
-                />
-                <Input
-                  className="pl-9"
-                  value={search}
-                  onChange={(event) => {
-                    setSearch(event.target.value);
-                    setPage(1);
-                  }}
-                  placeholder={searchPlaceholder ?? `Search ${title.toLowerCase()}`}
-                  aria-label={`Search ${title}`}
-                />
-              </div>
+          {enableSearch || filters ? (
+            <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+              {enableSearch ? (
+                <div className="max-w-md flex-1">
+                  <div className="relative">
+                    <Search
+                      className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted"
+                      aria-hidden="true"
+                    />
+                    <Input
+                      className="pl-9"
+                      value={search}
+                      onChange={(event) => {
+                        setSearch(event.target.value);
+                        setPage(1);
+                      }}
+                      placeholder={searchPlaceholder ?? `Search ${title.toLowerCase()}`}
+                      aria-label={`Search ${title}`}
+                    />
+                  </div>
+                </div>
+              ) : null}
+              {filters ? (
+                <div className="flex flex-wrap items-center gap-2">{filters}</div>
+              ) : null}
             </div>
           ) : null}
           {query.isLoading ? (

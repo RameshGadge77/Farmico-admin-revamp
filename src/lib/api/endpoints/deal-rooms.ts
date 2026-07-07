@@ -30,6 +30,8 @@ const referenceSchema = z
         symbol: z.string().optional(),
         skuId: z.string().optional(),
         status: z.string().optional(),
+        category: z.unknown().optional(),
+        qualityType: z.unknown().optional(),
         packagingUnit: z.unknown().optional(),
       })
       .passthrough(),

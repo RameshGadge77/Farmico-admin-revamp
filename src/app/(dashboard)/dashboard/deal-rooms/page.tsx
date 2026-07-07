@@ -5,6 +5,7 @@ import {
   ChevronLeft,
   ChevronRight,
   CircleDollarSign,
+  Download,
   RefreshCw,
   Search,
   Users,
@@ -33,6 +34,7 @@ import {
   dealRoomsEndpoint,
   type DealRoom,
 } from "@/lib/api/endpoints/deal-rooms";
+import { csvDateStamp, downloadCsv, type CsvRow } from "@/lib/csv";
 import { queryKeys } from "@/lib/queries/keys";
 import { cn } from "@/lib/utils";
 
@@ -87,6 +89,30 @@ function getReferenceName(value: unknown) {
   }
 
   return value ? String(value) : "-";
+}
+
+function getProductDisplayName(value: unknown) {
+  if (!value || typeof value !== "object") {
+    return value ? String(value) : "-";
+  }
+
+  const product = value as {
+    name?: unknown;
+    value?: unknown;
+    category?: unknown;
+    qualityType?: unknown;
+    packagingUnit?: unknown;
+  };
+  const parts = [
+    product.name ?? product.value,
+    getReferenceName(product.category),
+    getReferenceName(product.qualityType),
+    getReferenceName(product.packagingUnit),
+  ]
+    .map((part) => String(part ?? "").trim())
+    .filter((part) => part && part !== "-");
+
+  return parts.length ? parts.join(" - ") : getReferenceName(value);
 }
 
 function formatDate(value?: string) {
@@ -145,6 +171,45 @@ function getCompletionPercent(value: unknown, checklist: DealRoom["coordinationC
   return Math.round((done / total) * 100);
 }
 
+function buildDealRoomCsvRows(rooms: DealRoom[]): CsvRow[] {
+  return rooms.map((room) => {
+    const buyerCompletion = getCompletionPercent(
+      room.buyerSideCompletion,
+      room.coordinationChecklist,
+    );
+    const sellerCompletion = getCompletionPercent(
+      room.sellerSideCompletion,
+      room.coordinationChecklist,
+    );
+
+    return {
+      "Deal ID": room.id,
+      "Deal Code": room.dealCode ?? "",
+      Title: room.title ?? "",
+      Status: titleCase(room.status),
+      Product: getProductDisplayName(room.productId),
+      Symbol: room.symbol ?? "",
+      Quantity: room.quantity ?? "",
+      Price: room.price ?? "",
+      "Trade Value": getTradeValue(room),
+      Buyer: getUserName(room.buyerId),
+      Seller: getUserName(room.sellerId),
+      "Assignment Mode": titleCase(room.assignmentMode),
+      "Buyer Broker": getUserName(room.buyerBrokerId ?? room.invitedBuyerBrokerId),
+      "Seller Broker": getUserName(room.sellerBrokerId ?? room.invitedSellerBrokerId),
+      "Common Broker": getUserName(room.commonBrokerId ?? room.invitedCommonBrokerId),
+      "Broker Coordination Status": titleCase(room.brokerCoordinationStatus),
+      "Buyer Broker Commission": room.buyerBrokerCommission?.amount ?? 0,
+      "Seller Broker Commission": room.sellerBrokerCommission?.amount ?? 0,
+      "Buyer Completion %": buyerCompletion,
+      "Seller Completion %": sellerCompletion,
+      "Created At": formatDate(room.createdAt),
+      "Updated At": formatDate(room.updatedAt ?? room.createdAt),
+      "Closed At": room.closedAt ? formatDate(room.closedAt) : "",
+    };
+  });
+}
+
 function StatusBadge({ status }: { status: string }) {
   const variant = status === "completed" ? "default" : status === "disputed" ? "destructive" : "secondary";
 
@@ -200,6 +265,7 @@ export default function DealRoomsPage() {
   const [pageSize, setPageSize] = React.useState(20);
   const [search, setSearch] = React.useState("");
   const [status, setStatus] = React.useState("");
+  const [isExporting, setIsExporting] = React.useState(false);
   const deferredSearch = React.useDeferredValue(search.trim());
 
   const query = useQuery({
@@ -234,6 +300,29 @@ export default function DealRoomsPage() {
       room.invitedCommonBrokerId,
   ).length;
 
+  const handleDownloadCsv = async () => {
+    try {
+      setIsExporting(true);
+      const exportLimit = Math.max(total, pageSize, rooms.length, 1);
+      const response = await dealRoomsEndpoint.list({
+        page: 1,
+        limit: exportLimit,
+        search: deferredSearch,
+        status,
+      });
+      const exportRows = buildDealRoomCsvRows(response.data);
+      const statusSuffix = status ? `-${status}` : "";
+
+      downloadCsv(`deal-rooms${statusSuffix}-${csvDateStamp()}.csv`, exportRows);
+    } catch (error) {
+      window.alert(
+        error instanceof Error ? error.message : "Unable to download deal rooms CSV.",
+      );
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
@@ -246,10 +335,20 @@ export default function DealRoomsPage() {
             Monitor buyer, seller, and broker coordination across active marketplace deals.
           </p>
         </div>
-        <Button variant="outline" onClick={() => query.refetch()}>
-          <RefreshCw aria-hidden="true" />
-          Refresh
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            onClick={handleDownloadCsv}
+            disabled={!total || query.isLoading || isExporting}
+          >
+            <Download aria-hidden="true" />
+            {isExporting ? "Downloading" : "Download CSV"}
+          </Button>
+          <Button variant="outline" onClick={() => query.refetch()}>
+            <RefreshCw aria-hidden="true" />
+            Refresh
+          </Button>
+        </div>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-3">
@@ -333,7 +432,7 @@ export default function DealRoomsPage() {
                     room.sellerSideCompletion,
                     room.coordinationChecklist,
                   );
-                  const product = getReferenceName(room.productId);
+                  const product = getProductDisplayName(room.productId);
                   const dealLabel = room.dealCode || room.title || room.id;
                   const tradeValue = getTradeValue(room);
 
@@ -348,7 +447,6 @@ export default function DealRoomsPage() {
                           <div className="text-sm text-muted">
                             {product}
                             {room.symbol ? ` · ${room.symbol}` : ""}
-                            {room.skuId ? ` · ${room.skuId}` : ""}
                           </div>
                           <div className="text-xs text-muted">
                             {room.quantity ?? "-"} units at ₹{formatAmount(room.price ?? 0)}

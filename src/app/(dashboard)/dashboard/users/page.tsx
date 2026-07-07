@@ -2,9 +2,11 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ShieldCheck, ShieldX } from "lucide-react";
+import * as React from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { NativeSelect } from "@/components/ui/native-select";
 import { ResourcePage } from "@/features/admin/resource-page";
 import {
   userInputSchema,
@@ -51,7 +53,17 @@ function formatAmount(value: number) {
   });
 }
 
+const userRoleFilterOptions = [
+  { label: "All user types", value: "" },
+  { label: "Buyers", value: "buyer" },
+  { label: "Sellers", value: "seller" },
+  { label: "Buyer + Seller", value: "buyer_seller" },
+  { label: "Brokers", value: "broker" },
+];
+
 export default function UsersPage() {
+  const [roleFilter, setRoleFilter] = React.useState("");
+
   return (
     <ResourcePage
       title="Users"
@@ -102,11 +114,27 @@ export default function UsersPage() {
       canRemove={false}
       enableSearch
       searchPlaceholder="Search users by name, email, license, status, or funds"
+      filters={
+        <NativeSelect
+          className="h-10 w-full sm:w-48"
+          value={roleFilter}
+          onChange={(event) => setRoleFilter(event.target.value)}
+          aria-label="Filter users by type"
+        >
+          {userRoleFilterOptions.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </NativeSelect>
+      }
+      filterRecord={(record) => !roleFilter || record.licenseCategory === roleFilter}
       getSearchText={(record) =>
         [
           record.name,
           record.email,
           record.license,
+          record.licenseCategory,
           record.availableFunds,
           record.status,
           record.phone,
