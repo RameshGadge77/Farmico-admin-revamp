@@ -160,7 +160,7 @@ function SearchableSelect({
           setSearch("");
         }}
       >
-        <span className="min-w-0 flex-1 truncate">
+        <span className="min-w-0 flex-1 truncate" title={selectedLabel || undefined}>
           {selectedLabel || `Select ${label}`}
         </span>
         <ChevronsUpDown className="size-4 shrink-0 text-muted" aria-hidden="true" />
@@ -449,13 +449,23 @@ export function ResourcePage<
               <TableBody>
                 {paginatedRecords.map((record) => (
                   <TableRow key={record.id}>
-                    {tableFields.map((field) => (
-                      <TableCell key={field.name}>
-                        {field.render
-                          ? field.render(record)
-                          : String((record as Record<string, unknown>)[field.name] ?? "")}
-                      </TableCell>
-                    ))}
+                    {tableFields.map((field) => {
+                      const content = field.render
+                        ? field.render(record)
+                        : String((record as Record<string, unknown>)[field.name] ?? "");
+
+                      return (
+                        <TableCell key={field.name} className="max-w-56">
+                          {typeof content === "string" ? (
+                            <span className="block truncate" title={content || undefined}>
+                              {content}
+                            </span>
+                          ) : (
+                            content
+                          )}
+                        </TableCell>
+                      );
+                    })}
                     <TableCell>
                       <div className="flex justify-end gap-2">
                         {renderRowActions?.(record)}
@@ -549,15 +559,15 @@ export function ResourcePage<
       </Card>
 
       <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-        <DialogContent className="max-w-2xl">
-          <DialogHeader>
+        <DialogContent className="max-w-2xl overflow-x-hidden">
+          <DialogHeader className="min-w-0">
             <DialogTitle>{editingRecord ? `Edit ${title}` : `Add ${title}`}</DialogTitle>
             <DialogDescription>
               Fields are validated before the API request is sent.
             </DialogDescription>
           </DialogHeader>
-          <form className="flex min-h-0 flex-col" onSubmit={form.handleSubmit(onSubmit)}>
-            <div className="-mx-1 max-h-[calc(100dvh-14rem)] space-y-4 overflow-y-auto px-1 py-1">
+          <form className="flex min-h-0 w-full min-w-0 flex-col" onSubmit={form.handleSubmit(onSubmit)}>
+            <div className="-mx-1 max-h-[calc(100dvh-14rem)] min-w-0 space-y-4 overflow-x-hidden overflow-y-auto px-1 py-1">
               {fields
                 .filter((field) =>
                   editingRecord
@@ -650,7 +660,7 @@ export function ResourcePage<
                   );
                 })}
             </div>
-            <DialogFooter className="border-t border-border pt-4">
+            <DialogFooter className="shrink-0 border-t border-border pt-4">
               <Button type="button" variant="outline" onClick={() => setIsDialogOpen(false)}>
                 Cancel
               </Button>
