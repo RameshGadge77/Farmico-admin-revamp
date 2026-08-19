@@ -33,6 +33,7 @@ const referenceSchema = z
         category: z.unknown().optional(),
         qualityType: z.unknown().optional(),
         packagingUnit: z.unknown().optional(),
+        lowestTradeableUnit: z.unknown().optional(),
       })
       .passthrough(),
   ])

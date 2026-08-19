@@ -18,6 +18,7 @@ export const productAttributeSchema = z
     type: z.enum(["packaging", "quality", "category"]).catch("packaging"),
     isActive: z.boolean().catch(true),
     defaultQuantity: z.number().nullable().optional().catch(undefined),
+    image: z.string().nullable().optional().catch(undefined),
   }).passthrough());
 
 export const productAttributeInputSchema = z.object({
@@ -26,13 +27,20 @@ export const productAttributeInputSchema = z.object({
   type: z.enum(["packaging", "quality", "category"]),
   isActive: z.boolean().default(true),
   defaultQuantity: z.coerce.number().min(0).optional().or(z.literal("")),
+  image: z
+    .union([
+      z.string(),
+      z.custom<File>((value) => typeof File !== "undefined" && value instanceof File),
+    ])
+    .optional()
+    .or(z.literal("")),
 });
 
 export type ProductAttribute = z.infer<typeof productAttributeSchema>;
 export type ProductAttributeInput = z.infer<typeof productAttributeInputSchema>;
 
 function toAttributeDto(payload: Partial<ProductAttributeInput>) {
-  const { defaultQuantity, name, value, type, ...rest } = payload;
+  const { defaultQuantity, name, value, type, image, ...rest } = payload;
   const shouldSendQuantity = type === "packaging";
   const generatedFromName = generateAttributeValue(
     shouldSendQuantity && defaultQuantity !== "" && defaultQuantity !== undefined
@@ -41,6 +49,10 @@ function toAttributeDto(payload: Partial<ProductAttributeInput>) {
   );
   const generatedValue =
     name !== undefined ? generatedFromName : value?.trim() || generatedFromName;
+  const imageUrl =
+    type === "category" && typeof image === "string" && image.trim()
+      ? image.trim()
+      : undefined;
 
   return {
     ...rest,
@@ -52,7 +64,24 @@ function toAttributeDto(payload: Partial<ProductAttributeInput>) {
       : defaultQuantity === "" || defaultQuantity === undefined
       ? {}
       : { defaultQuantity }),
+    ...(imageUrl === undefined ? {} : { image: imageUrl }),
   };
+}
+
+function toAttributeRequest(payload: Partial<ProductAttributeInput>) {
+  const dto = toAttributeDto(payload);
+  const imageFile = payload.image instanceof File ? payload.image : null;
+  if (!imageFile) {
+    return dto;
+  }
+
+  const formData = new FormData();
+  for (const [key, value] of Object.entries(dto)) {
+    if (value === undefined || value === null || key === "image") continue;
+    formData.append(key, String(value));
+  }
+  formData.append("image", imageFile);
+  return formData;
 }
 
 function generateAttributeValue(name?: string) {
@@ -71,16 +100,20 @@ export const productAttributesEndpoint = {
     return parseApiList(productAttributeSchema, response);
   },
   async create(payload: ProductAttributeInput) {
-    const response = await apiClient.post<unknown, ReturnType<typeof toAttributeDto>>(
+    const body = toAttributeRequest(payload);
+    const response = await apiClient.post<unknown, typeof body>(
       "/product-attributes",
-      toAttributeDto(payload),
+      body,
+      { timeout: 60_000 },
     );
     return mutationResponseSchema.passthrough().parse(response);
   },
   async update(id: string, payload: Partial<ProductAttributeInput>) {
-    const response = await apiClient.put<unknown, ReturnType<typeof toAttributeDto>>(
+    const body = toAttributeRequest(payload);
+    const response = await apiClient.put<unknown, typeof body>(
       `/product-attributes/${encodeURIComponent(id)}`,
-      toAttributeDto(payload),
+      body,
+      { timeout: 60_000 },
     );
     return mutationResponseSchema.passthrough().parse(response);
   },

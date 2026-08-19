@@ -81,14 +81,43 @@ function getReferenceName(value: unknown) {
       value?: unknown;
       symbol?: unknown;
       skuId?: unknown;
-      _id?: unknown;
     };
-    return String(
-      reference.name ?? reference.value ?? reference.symbol ?? reference.skuId ?? reference._id ?? "-",
-    );
+    return String(reference.name ?? reference.value ?? reference.symbol ?? reference.skuId ?? "-");
   }
 
   return value ? String(value) : "-";
+}
+
+function isMongoObjectId(value: string) {
+  return /^[a-f\d]{24}$/i.test(value);
+}
+
+function getProductAttributeName(value: unknown) {
+  const label = getReferenceName(value).trim();
+  return label && label !== "-" && !isMongoObjectId(label) ? label : "";
+}
+
+function getNumericValue(value: unknown) {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return value;
+  }
+
+  if (typeof value === "string") {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : undefined;
+  }
+
+  return undefined;
+}
+
+function formatKgQuantity(value: unknown) {
+  const quantity = getNumericValue(value);
+
+  if (quantity === undefined || quantity <= 0) {
+    return "";
+  }
+
+  return `${formatAmount(quantity)} kg`;
 }
 
 function getProductDisplayName(value: unknown) {
@@ -96,21 +125,24 @@ function getProductDisplayName(value: unknown) {
     return value ? String(value) : "-";
   }
 
+  const packagingUnit = (value as { packagingUnit?: unknown }).packagingUnit as
+    | { defaultQuantity?: unknown }
+    | undefined;
   const product = value as {
     name?: unknown;
     value?: unknown;
-    category?: unknown;
     qualityType?: unknown;
     packagingUnit?: unknown;
+    lowestTradeableUnit?: unknown;
   };
   const parts = [
-    product.name ?? product.value,
-    getReferenceName(product.category),
-    getReferenceName(product.qualityType),
-    getReferenceName(product.packagingUnit),
+    getProductAttributeName(product.name ?? product.value),
+    getProductAttributeName(product.packagingUnit),
+    formatKgQuantity(packagingUnit?.defaultQuantity ?? product.lowestTradeableUnit),
+    getProductAttributeName(product.qualityType),
   ]
-    .map((part) => String(part ?? "").trim())
-    .filter((part) => part && part !== "-");
+    .map((part) => part.trim())
+    .filter(Boolean);
 
   return parts.length ? parts.join(" - ") : getReferenceName(value);
 }

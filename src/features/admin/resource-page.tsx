@@ -61,7 +61,8 @@ type FieldType =
   | "date"
   | "select"
   | "checkbox"
-  | "textarea";
+  | "textarea"
+  | "image";
 
 export type ResourceField<TRecord> = {
   name: string;
@@ -95,6 +96,56 @@ type ResourcePageProps<TRecord extends { id: string }, TInput extends Record<str
   renderRowActions?: (record: TRecord) => React.ReactNode;
   getDefaults?: (record?: TRecord) => Partial<TInput>;
 };
+
+function ImageUploadField({
+  id,
+  label,
+  value,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  value?: File | string;
+  onChange: (value: File | string) => void;
+}) {
+  const preview = React.useMemo(() => {
+    if (value instanceof File) return URL.createObjectURL(value);
+    if (typeof value === "string" && value) return value;
+    return "";
+  }, [value]);
+
+  React.useEffect(() => {
+    if (!(value instanceof File) || !preview) return undefined;
+    return () => URL.revokeObjectURL(preview);
+  }, [preview, value]);
+
+  return (
+    <div className="space-y-3">
+      {preview ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={preview}
+          alt={label}
+          className="h-24 w-24 rounded-md border border-slate-200 object-cover"
+        />
+      ) : (
+        <div className="flex h-24 w-24 items-center justify-center rounded-md border border-dashed border-slate-200 text-xs text-muted">
+          No image
+        </div>
+      )}
+      <Input
+        id={id}
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          onChange(file ?? "");
+        }}
+      />
+      <p className="text-xs text-muted">JPEG, PNG or WEBP. Max 5MB.</p>
+    </div>
+  );
+}
 
 function SearchableSelect({
   id,
@@ -643,6 +694,19 @@ export function ResourcePage<
                                 ))}
                               </NativeSelect>
                             )
+                          ) : fieldType === "image" ? (
+                            <Controller
+                              control={form.control}
+                              name={field.name as never}
+                              render={({ field: imageField }) => (
+                                <ImageUploadField
+                                  id={field.name}
+                                  label={field.label}
+                                  value={imageField.value as File | string | undefined}
+                                  onChange={imageField.onChange}
+                                />
+                              )}
+                            />
                           ) : (
                             <Input
                               id={field.name}

@@ -40,6 +40,23 @@ export default function AttributesPage() {
           shouldShow: (values) => values.type === "packaging",
         },
         {
+          name: "image",
+          label: "Picture",
+          type: "image",
+          shouldShow: (values) => values.type === "category",
+          render: (record) =>
+            record.type === "category" && record.image ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={record.image}
+                alt={record.name}
+                className="h-10 w-10 rounded object-cover"
+              />
+            ) : (
+              "—"
+            ),
+        },
+        {
           name: "isActive",
           label: "Active",
           type: "checkbox",
@@ -56,6 +73,7 @@ export default function AttributesPage() {
         type: record?.type ?? "packaging",
         defaultQuantity: record?.defaultQuantity ?? ("" as const),
         isActive: record?.isActive ?? true,
+        image: record?.image ?? "",
       })}
     />
   );
