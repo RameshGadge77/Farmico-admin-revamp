@@ -10,6 +10,7 @@ import {
   PackagePlus,
   Settings2,
   Shield,
+  Smartphone,
   Users,
 } from "lucide-react";
 import type { ComponentType, SVGProps } from "react";
@@ -62,5 +63,15 @@ export const dashboardNavGroups: DashboardNavGroup[] = [
   {
     label: "Access",
     items: [{ href: "/dashboard/admins", label: "Admins", icon: Shield }],
+  },
+  {
+    label: "Settings",
+    items: [
+      {
+        href: "/dashboard/settings/app-versions",
+        label: "App Versions",
+        icon: Smartphone,
+      },
+    ],
   },
 ];

@@ -20,5 +20,6 @@ export const queryKeys = {
   fundLeadForms: (page: number, limit: number, search: string) =>
     ["users", "fund-lead-forms", page, limit, search] as const,
   bans: ["bans"] as const,
+  appVersions: ["app-versions"] as const,
   orders: ["orders"] as const,
 };
