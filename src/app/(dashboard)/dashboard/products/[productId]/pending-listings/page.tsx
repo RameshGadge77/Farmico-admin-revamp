@@ -7,13 +7,11 @@ import { useParams } from "next/navigation"
 
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ListingTable } from "@/app/(dashboard)/dashboard/products/[productId]/_components/listing-table"
 import { commoditiesEndpoint } from "@/lib/api/endpoints/commodities"
 import { productAttributesEndpoint } from "@/lib/api/endpoints/product-attributes"
 import {
   productListingsEndpoint,
-  type PendingListingStage,
   type ProductListing,
 } from "@/lib/api/endpoints/product-listings"
 import { productsEndpoint } from "@/lib/api/endpoints/products"
@@ -31,12 +29,14 @@ function getProductId(listing: ProductListing) {
   return String(value ?? "")
 }
 
-function usePendingListings(productId: string, stage: PendingListingStage) {
-  const queryKey = queryKeys.productPendingListings(productId, stage)
-  const query = useQuery({
+export default function ProductPendingListingsPage() {
+  const params = useParams<{ productId: string }>()
+  const productId = params.productId
+  const queryKey = queryKeys.productPendingListings(productId, "pending_stage2")
+  const pendingQuery = useQuery({
     queryKey,
     queryFn: async () => {
-      const listings = await productListingsEndpoint.listPending(stage)
+      const listings = await productListingsEndpoint.listPending("pending_stage2")
       return listings
         .filter((listing) => getProductId(listing) === productId)
         .sort((a, b) => {
@@ -55,16 +55,6 @@ function usePendingListings(productId: string, stage: PendingListingStage) {
         })
     },
   })
-
-  return { query, queryKey }
-}
-
-export default function ProductPendingListingsPage() {
-  const params = useParams<{ productId: string }>()
-  const productId = params.productId
-  const stage1 = usePendingListings(productId, "pending_stage1")
-  const stage2 = usePendingListings(productId, "pending_stage2")
-  const queryKeysToInvalidate = [stage1.queryKey, stage2.queryKey]
   const productsQuery = useQuery({
     queryKey: queryKeys.products,
     queryFn: productsEndpoint.list,
@@ -81,44 +71,9 @@ export default function ProductPendingListingsPage() {
     queryKey: queryKeys.storageUnits,
     queryFn: storageUnitsEndpoint.list,
   })
-  const isRefreshing = stage1.query.isFetching || stage2.query.isFetching
+  const isRefreshing = pendingQuery.isFetching
   const handleRefresh = async () => {
-    await Promise.all([stage1.query.refetch(), stage2.query.refetch()])
-  }
-  const renderStageTable = (
-    query: typeof stage1.query,
-    loadingLabel: string,
-    errorLabel: string,
-    stage: PendingListingStage,
-  ) => {
-    if (query.isLoading) {
-      return (
-        <div className="rounded-md border border-dashed border-border bg-surface-muted px-4 py-8 text-center text-sm text-muted">
-          {loadingLabel}
-        </div>
-      )
-    }
-
-    if (query.isError) {
-      return (
-        <div className="rounded-md border border-dashed border-danger bg-surface-muted px-4 py-8 text-center text-sm text-danger">
-          {query.error instanceof Error ? query.error.message : errorLabel}
-        </div>
-      )
-    }
-
-    return (
-      <ListingTable
-        listings={query.data ?? []}
-        queryKeysToInvalidate={queryKeysToInvalidate}
-        mode="pending"
-        stage={stage}
-        products={productsQuery.data ?? []}
-        commodities={commoditiesQuery.data ?? []}
-        attributes={attributesQuery.data ?? []}
-        storageUnits={storageUnitsQuery.data ?? []}
-      />
-    )
+    await pendingQuery.refetch()
   }
 
   return (
@@ -130,7 +85,7 @@ export default function ProductPendingListingsPage() {
             Pending Listings
           </h1>
           <p className="max-w-2xl text-sm leading-6 text-muted">
-            Review product listing submissions before they go live.
+            Review completed listing submissions before they go live.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -151,7 +106,9 @@ export default function ProductPendingListingsPage() {
 
       <Card className="bg-surface">
         <CardHeader className="flex flex-row items-center justify-between gap-3">
-          <CardTitle className="text-base">Approval Queue</CardTitle>
+          <CardTitle className="text-base">
+            Approval Queue ({pendingQuery.data?.length ?? 0})
+          </CardTitle>
           <Button
             type="button"
             variant="outline"
@@ -169,41 +126,28 @@ export default function ProductPendingListingsPage() {
           </Button>
         </CardHeader>
         <CardContent>
-          <Tabs defaultValue="pending-listings" className="space-y-4">
-            <TabsList>
-              <TabsTrigger value="pending-listings">
-                Pending Listings
-              </TabsTrigger>
-            </TabsList>
-            <TabsContent value="pending-listings">
-              <Tabs defaultValue="stage1" className="space-y-4">
-                <TabsList>
-                  <TabsTrigger value="stage1">
-                    Stage 1 ({stage1.query.data?.length ?? 0})
-                  </TabsTrigger>
-                  <TabsTrigger value="stage2">
-                    Stage 2 ({stage2.query.data?.length ?? 0})
-                  </TabsTrigger>
-                </TabsList>
-                <TabsContent value="stage1">
-                  {renderStageTable(
-                    stage1.query,
-                    "Loading stage 1 listings.",
-                    "Unable to load stage 1 listings.",
-                    "pending_stage1",
-                  )}
-                </TabsContent>
-                <TabsContent value="stage2">
-                  {renderStageTable(
-                    stage2.query,
-                    "Loading stage 2 listings.",
-                    "Unable to load stage 2 listings.",
-                    "pending_stage2",
-                  )}
-                </TabsContent>
-              </Tabs>
-            </TabsContent>
-          </Tabs>
+          {pendingQuery.isLoading ? (
+            <div className="rounded-md border border-dashed border-border bg-surface-muted px-4 py-8 text-center text-sm text-muted">
+              Loading pending listings.
+            </div>
+          ) : pendingQuery.isError ? (
+            <div className="rounded-md border border-dashed border-danger bg-surface-muted px-4 py-8 text-center text-sm text-danger">
+              {pendingQuery.error instanceof Error
+                ? pendingQuery.error.message
+                : "Unable to load pending listings."}
+            </div>
+          ) : (
+            <ListingTable
+              listings={pendingQuery.data ?? []}
+              queryKeysToInvalidate={[queryKey]}
+              mode="pending"
+              stage="pending_stage2"
+              products={productsQuery.data ?? []}
+              commodities={commoditiesQuery.data ?? []}
+              attributes={attributesQuery.data ?? []}
+              storageUnits={storageUnitsQuery.data ?? []}
+            />
+          )}
         </CardContent>
       </Card>
     </div>

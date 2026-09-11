@@ -116,6 +116,17 @@ export default function ProductsPage() {
           render: (record) => getReferenceDisplay(record.qualityType),
         },
         { name: "lowestTradeableUnit", label: "Lowest Tradeable Unit", type: "number" },
+        { name: "origin", label: "Origin" },
+        {
+          name: "grossWeightPerUnit",
+          label: "Gross Weight per Unit / kg",
+          type: "number",
+        },
+        {
+          name: "apiPercent",
+          label: "API % (optional)",
+          type: "number",
+        },
         { name: "description", label: "Description" },
       ]}
       list={productsEndpoint.list}
@@ -132,6 +143,9 @@ export default function ProductsPage() {
           getReferenceDisplay(record.category),
           getReferenceDisplay(record.qualityType),
           record.lowestTradeableUnit,
+          record.origin,
+          record.grossWeightPerUnit,
+          record.apiPercent,
           record.description,
         ]
           .filter((value) => value !== undefined && value !== null)
@@ -144,6 +158,9 @@ export default function ProductsPage() {
         category: getReferenceId(record?.category),
         qualityType: getReferenceId(record?.qualityType),
         lowestTradeableUnit: record?.lowestTradeableUnit ?? 1,
+        origin: record?.origin ?? "",
+        grossWeightPerUnit: record?.grossWeightPerUnit ?? "",
+        apiPercent: record?.apiPercent ?? "",
         description: record?.description ?? "",
       })}
     />

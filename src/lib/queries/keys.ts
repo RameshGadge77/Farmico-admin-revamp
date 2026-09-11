@@ -22,4 +22,10 @@ export const queryKeys = {
   bans: ["bans"] as const,
   appVersions: ["app-versions"] as const,
   orders: ["orders"] as const,
+  supportTickets: (
+    page: number,
+    limit: number,
+    search: string,
+    status: string,
+  ) => ["support-tickets", page, limit, search, status] as const,
 };

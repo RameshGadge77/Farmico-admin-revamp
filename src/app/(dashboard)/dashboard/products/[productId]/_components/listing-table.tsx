@@ -30,6 +30,13 @@ import {
   type ListingUpdateInput,
   type ProductListing,
 } from "@/lib/api/endpoints/product-listings";
+import {
+  formatLotDeclaredDisplay,
+  getUnverifiedLotFieldLabels,
+  isLotInspectionVerified,
+  resolveInspectionFields,
+  type LotAttributeKey,
+} from "@/lib/lot-attributes";
 import type { Commodity } from "@/lib/api/endpoints/commodities";
 import type { ProductAttribute } from "@/lib/api/endpoints/product-attributes";
 import type { Product } from "@/lib/api/endpoints/products";
@@ -143,10 +150,6 @@ function shortSkuId(value: string) {
   return value.slice(0, 6);
 }
 
-function hasAnyMedia(listing: ProductListing) {
-  return listing.images.length > 0 || listing.documents.length > 0 || listing.videos.length > 0;
-}
-
 function getFileExtension(url: string) {
   const cleanUrl = url.split("?")[0] ?? "";
   const segments = cleanUrl.split(".");
@@ -218,25 +221,347 @@ function MediaDetailsDialog({
   listing,
   isOpen,
   onOpenChange,
+  onListingUpdated,
+  queryKeysToInvalidate,
 }: {
   listing?: ProductListing;
   isOpen: boolean;
   onOpenChange(open: boolean): void;
+  onListingUpdated?(listing: ProductListing): void;
+  queryKeysToInvalidate: readonly (readonly unknown[])[];
 }) {
+  const queryClient = useQueryClient();
+  const inspectionFields = React.useMemo(
+    () => (listing ? resolveInspectionFields(listing) : []),
+    [listing],
+  );
+
+  const [verifiedValues, setVerifiedValues] = React.useState<
+    Record<string, string>
+  >({});
+  const [inspectionNotes, setInspectionNotes] = React.useState("");
+
+  React.useEffect(() => {
+    if (!listing || !isOpen) return;
+    const next: Record<string, string> = {};
+    for (const field of inspectionFields) {
+      const metric = (listing as any)[field.key] as
+        | { verified?: unknown }
+        | undefined;
+      // Prefill only previously verified values — never copy seller declared into verified column.
+      next[field.key] =
+        metric?.verified === undefined || metric?.verified === null
+          ? ""
+          : String(metric.verified);
+    }
+    setVerifiedValues(next);
+    setInspectionNotes("");
+  }, [listing, isOpen, inspectionFields]);
+
+  const verifyMutation = useMutation({
+    mutationFn: async () => {
+      if (!listing) throw new Error("No listing selected.");
+      const notes = inspectionNotes.trim();
+      const missingLabels: string[] = [];
+      const attributes = inspectionFields
+        .map((field) => {
+          const raw = (verifiedValues[field.key] || "").trim();
+          if (!raw) {
+            missingLabels.push(field.label);
+            return null;
+          }
+
+          let value: string | number = raw;
+          if (field.valueType === "number") {
+            const num = Number(raw);
+            if (!Number.isFinite(num)) {
+              throw new Error(`${field.label} must be a number.`);
+            }
+            if (field.min !== undefined && num < field.min) {
+              throw new Error(
+                `${field.label} must be at least ${field.min}${field.unit || ""}.`,
+              );
+            }
+            if (field.max !== undefined && num > field.max) {
+              throw new Error(
+                `${field.label} must be at most ${field.max}${field.unit || ""}.`,
+              );
+            }
+            value = num;
+          } else if (field.valueType === "enum") {
+            value = raw.toUpperCase().replace(/[\s-]+/g, "_");
+            if (!field.options?.includes(value)) {
+              throw new Error(
+                `${field.label} must be one of: ${field.options?.join(", ")}.`,
+              );
+            }
+          }
+
+          return {
+            key: field.key,
+            value,
+            status: "FARMICO_VERIFIED" as const,
+            ...(notes ? { note: notes } : {}),
+          };
+        })
+        .filter(Boolean) as Array<{
+        key: LotAttributeKey;
+        value: string | number;
+        status: "FARMICO_VERIFIED";
+        note?: string;
+      }>;
+
+      if (missingLabels.length > 0) {
+        throw new Error(
+          `Enter FARMICO verified values for all inspection fields before marking Verified: ${missingLabels.join(", ")}.`,
+        );
+      }
+
+      if (!attributes.length) {
+        throw new Error(
+          "Enter FARMICO verified values for all inspection fields.",
+        );
+      }
+
+      return productListingsEndpoint.verifyLotAttributes(listing.id, {
+        attributes,
+      });
+    },
+    onSuccess: async (response) => {
+      await Promise.all(
+        queryKeysToInvalidate.map((queryKey) =>
+          queryClient.invalidateQueries({ queryKey }),
+        ),
+      );
+      const updatedListing = (response as any)?.listing;
+      if (updatedListing) {
+        const parsed = updatedListing as ProductListing;
+        onListingUpdated?.(parsed);
+        const next: Record<string, string> = {};
+        for (const field of inspectionFields) {
+          const metric = (parsed as any)[field.key] as
+            | { verified?: unknown }
+            | undefined;
+          next[field.key] =
+            metric?.verified === undefined || metric?.verified === null
+              ? ""
+              : String(metric.verified);
+        }
+        setVerifiedValues(next);
+      }
+      toast.success(
+        "Lot information verified. You can now approve this listing.",
+      );
+    },
+    onError: (error) =>
+      toast.error(
+        error instanceof Error ? error.message : "Verification failed.",
+      ),
+  });
+
+  const lotVerified = listing ? isLotInspectionVerified(listing) : false;
+
   return (
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[80vh] overflow-y-auto">
+      <DialogContent className="max-h-[85vh] max-w-3xl overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Media Details</DialogTitle>
+          <DialogTitle>Listing review</DialogTitle>
           <DialogDescription>
-            Review uploaded files before approving or rejecting this listing.
+            Review warehouse inspection values and media, then continue with
+            Approve or Reject from the pending listings table.
           </DialogDescription>
         </DialogHeader>
         {listing ? (
-          <div className="space-y-4">
-            <MediaSection title="Images" urls={listing.images} type="images" />
-            <MediaSection title="Documents" urls={listing.documents} type="documents" />
-            <MediaSection title="Videos" urls={listing.videos} type="videos" />
+          <div className="space-y-6">
+            <section className="space-y-3 rounded-lg border border-border p-4">
+              <div>
+                <h3 className="text-sm font-semibold tracking-wide text-foreground">
+                  WAREHOUSE INSPECTION
+                </h3>
+                <p className="mt-1 text-xs text-muted">
+                  Seller declared values are never overwritten. Enter FARMICO
+                  verified values for every applicable field, then press{" "}
+                  <span className="font-semibold text-foreground">Verified</span>
+                  . Approval stays locked until lot information is verified.
+                </p>
+                {lotVerified ? (
+                  <p className="mt-2 text-xs font-semibold text-emerald-700">
+                    Lot information verified. Approve is now available on the
+                    pending listings table.
+                  </p>
+                ) : (
+                  <p className="mt-2 text-xs font-medium text-amber-700">
+                    Not verified yet. Fill all FARMICO Verified values and press
+                    Verified before approving.
+                  </p>
+                )}
+              </div>
+
+              {inspectionFields.length === 0 ? (
+                <p className="text-sm text-muted">
+                  No inspection fields apply for this commodity.
+                </p>
+              ) : (
+                <div className="overflow-x-auto rounded-md border border-border">
+                  <table className="w-full min-w-[560px] text-sm">
+                    <thead className="bg-surface-muted">
+                      <tr className="border-b border-border text-left">
+                        <th className="px-3 py-2 font-medium text-foreground">
+                          Field
+                        </th>
+                        <th className="px-3 py-2 font-medium text-foreground">
+                          Seller Declared
+                        </th>
+                        <th className="px-3 py-2 font-medium text-foreground">
+                          FARMICO Verified
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {inspectionFields.map((field) => {
+                        const metric = (listing as any)[field.key] as
+                          | {
+                              declared?: unknown;
+                              verified?: unknown;
+                              status?: string;
+                              verifiedAt?: string;
+                            }
+                          | undefined;
+                        const declaredDisplay = formatLotDeclaredDisplay(
+                          field.key,
+                          metric?.declared,
+                        );
+                        const hasVerified =
+                          metric?.verified !== undefined &&
+                          metric?.verified !== null &&
+                          `${metric.verified}`.trim() !== "";
+                        const inputValue = verifiedValues[field.key] ?? "";
+
+                        return (
+                          <tr
+                            key={field.key}
+                            className="border-b border-border last:border-b-0"
+                          >
+                            <td className="align-top px-3 py-3 font-medium text-foreground">
+                              {field.label}
+                            </td>
+                            <td className="align-top px-3 py-3 text-muted">
+                              {declaredDisplay}
+                            </td>
+                            <td className="align-top px-3 py-3">
+                              {field.valueType === "enum" && field.options ? (
+                                <NativeSelect
+                                  id={`verify-${field.key}`}
+                                  value={inputValue}
+                                  onChange={(event) =>
+                                    setVerifiedValues((prev) => ({
+                                      ...prev,
+                                      [field.key]: event.target.value,
+                                    }))
+                                  }
+                                >
+                                  <option value="">Not Verified</option>
+                                  {field.options.map((option) => (
+                                    <option key={option} value={option}>
+                                      {option === "IN_SHELL"
+                                        ? "In-shell"
+                                        : "Kernel"}
+                                    </option>
+                                  ))}
+                                </NativeSelect>
+                              ) : (
+                                <Input
+                                  id={`verify-${field.key}`}
+                                  type={
+                                    field.valueType === "number"
+                                      ? "number"
+                                      : "text"
+                                  }
+                                  step={
+                                    field.valueType === "number"
+                                      ? "0.1"
+                                      : undefined
+                                  }
+                                  min={
+                                    field.valueType === "number"
+                                      ? field.min
+                                      : undefined
+                                  }
+                                  max={
+                                    field.valueType === "number"
+                                      ? field.max
+                                      : undefined
+                                  }
+                                  value={inputValue}
+                                  onChange={(event) =>
+                                    setVerifiedValues((prev) => ({
+                                      ...prev,
+                                      [field.key]: event.target.value,
+                                    }))
+                                  }
+                                  placeholder="Not Verified"
+                                />
+                              )}
+                              <p className="mt-1 text-xs text-muted">
+                                {inputValue.trim() || hasVerified
+                                  ? hasVerified && !inputValue.trim()
+                                    ? `Saved: ${formatLotDeclaredDisplay(field.key, metric?.verified)}`
+                                    : "Will save as FARMICO Verified"
+                                  : "FARMICO Verified: Not Verified"}
+                              </p>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              <div className="space-y-2">
+                <Label htmlFor="inspection-notes">Verification notes</Label>
+                <Input
+                  id="inspection-notes"
+                  value={inspectionNotes}
+                  onChange={(event) => setInspectionNotes(event.target.value)}
+                  placeholder="Optional notes recorded with this inspection"
+                />
+              </div>
+
+              <DialogFooter className="sm:justify-start">
+                <Button
+                  type="button"
+                  disabled={
+                    verifyMutation.isPending ||
+                    inspectionFields.length === 0 ||
+                    lotVerified
+                  }
+                  onClick={() => verifyMutation.mutate()}
+                >
+                  {verifyMutation.isPending
+                    ? "Verifying…"
+                    : "Verified"}
+                </Button>
+                {lotVerified ? (
+                  <p className="self-center text-xs font-semibold text-emerald-700">
+                    ✓ Verified
+                  </p>
+                ) : null}
+              </DialogFooter>
+            </section>
+
+            <section className="space-y-4">
+              <h3 className="text-sm font-semibold tracking-wide text-foreground">
+                MEDIA
+              </h3>
+              <MediaSection title="Images" urls={listing.images} type="images" />
+              <MediaSection
+                title="Documents"
+                urls={listing.documents}
+                type="documents"
+              />
+              <MediaSection title="Videos" urls={listing.videos} type="videos" />
+            </section>
           </div>
         ) : null}
       </DialogContent>
@@ -385,9 +710,7 @@ function RejectDialog({
         return Promise.reject(new Error("No pending listing selected."));
       }
 
-      return stage === "pending_stage1"
-        ? productListingsEndpoint.rejectStage1(listing.id, reason)
-        : productListingsEndpoint.rejectStage2(listing.id, reason);
+      return productListingsEndpoint.rejectStage2(listing.id, reason);
     },
     onSuccess: async () => {
       await Promise.all(
@@ -475,9 +798,7 @@ export function ListingTable({
 
   const approveMutation = useMutation({
     mutationFn: (listing: ProductListing) =>
-      stage === "pending_stage1"
-        ? productListingsEndpoint.approveStage1(listing.id)
-        : productListingsEndpoint.approveStage2(listing.id),
+      productListingsEndpoint.approveStage2(listing.id),
     onSuccess: async () => {
       await Promise.all(
         queryKeysToInvalidate.map((queryKey) =>
@@ -519,7 +840,7 @@ export function ListingTable({
               <TableHead>Stage</TableHead>
               {showDescription ? <TableHead>Description</TableHead> : null}
               {showMedia ? (
-                <TableHead>Media</TableHead>
+                <TableHead>Review</TableHead>
               ) : null}
               <TableHead className="text-right">Actions</TableHead>
             </TableRow>
@@ -551,11 +872,10 @@ export function ListingTable({
                       size="sm"
                       type="button"
                       variant="outline"
-                      disabled={!hasAnyMedia(listing)}
                       onClick={() => setMediaListing(listing)}
                     >
                       <Eye aria-hidden="true" />
-                      Media Details
+                      Review / Inspect
                     </Button>
                   </TableCell>
                 ) : null}
@@ -565,10 +885,33 @@ export function ListingTable({
                       <>
                         <Button
                           size="icon"
-                          title="Approve"
+                          title={
+                            showMedia && !isLotInspectionVerified(listing)
+                              ? `Verify lot information first: ${getUnverifiedLotFieldLabels(listing).join(", ") || "open Review / Inspect"}`
+                              : "Approve"
+                          }
                           type="button"
-                          disabled={approveMutation.isPending}
-                          onClick={() => approveMutation.mutate(listing)}
+                          disabled={
+                            approveMutation.isPending ||
+                            (showMedia && !isLotInspectionVerified(listing))
+                          }
+                          onClick={() => {
+                            if (
+                              showMedia &&
+                              !isLotInspectionVerified(listing)
+                            ) {
+                              toast.error(
+                                `Verify lot information before approving. Missing: ${
+                                  getUnverifiedLotFieldLabels(listing).join(
+                                    ", ",
+                                  ) || "open Review / Inspect"
+                                }.`,
+                              );
+                              setMediaListing(listing);
+                              return;
+                            }
+                            approveMutation.mutate(listing);
+                          }}
                         >
                           <Check aria-hidden="true" />
                           <span className="sr-only">Approve</span>
@@ -683,6 +1026,22 @@ export function ListingTable({
             setMediaListing(undefined);
           }
         }}
+        onListingUpdated={(updated) => {
+          setMediaListing((current) => {
+            if (!current) return updated;
+            return {
+              ...current,
+              ...updated,
+              id: current.id,
+              images: updated.images?.length ? updated.images : current.images,
+              videos: updated.videos?.length ? updated.videos : current.videos,
+              documents: updated.documents?.length
+                ? updated.documents
+                : current.documents,
+            };
+          });
+        }}
+        queryKeysToInvalidate={queryKeysToInvalidate}
       />
     </>
   );

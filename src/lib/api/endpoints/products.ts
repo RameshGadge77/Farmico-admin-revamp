@@ -19,6 +19,9 @@ export const productSchema = z
     _id: z.union([z.string(), z.number()]).transform(String).optional(),
     name: z.string().catch("Unnamed product"),
     description: z.string().optional().catch(undefined),
+    origin: z.string().optional().catch(undefined),
+    grossWeightPerUnit: z.number().optional().catch(undefined),
+    apiPercent: z.number().optional().catch(undefined),
     commodity: z.unknown().optional(),
     packagingUnit: z.unknown().optional(),
     category: z.unknown().optional(),
@@ -33,6 +36,20 @@ export const productInputSchema = z.object({
   qualityType: z.string().min(1, "Quality type attribute ID is required."),
   lowestTradeableUnit: z.coerce.number().min(1, "Lowest tradeable unit is required."),
   description: z.string().optional(),
+  origin: z
+    .string()
+    .trim()
+    .min(1, "Origin is required."),
+  grossWeightPerUnit: z.preprocess((value) => {
+    if (value === "" || value === null || value === undefined) return undefined;
+    const parsed = typeof value === "number" ? value : Number(value);
+    return Number.isFinite(parsed) ? parsed : value;
+  }, z.number({ required_error: "Gross weight per unit is required." }).min(0, "Gross weight per unit must be 0 or greater.")),
+  apiPercent: z.preprocess((value) => {
+    if (value === "" || value === null || value === undefined) return undefined;
+    const parsed = typeof value === "number" ? value : Number(value);
+    return Number.isFinite(parsed) ? parsed : undefined;
+  }, z.number().min(0).max(100).optional()),
 });
 
 export const skuSchema = z
@@ -87,7 +104,23 @@ export type Sku = z.infer<typeof skuSchema>;
 export type SkuInput = z.infer<typeof skuInputSchema>;
 
 function toProductDto(payload: Partial<ProductInput>) {
-  return payload;
+  const {
+    origin,
+    grossWeightPerUnit,
+    apiPercent,
+    description,
+    ...rest
+  } = payload;
+
+  return {
+    ...rest,
+    ...(description === "" || description == null
+      ? {}
+      : { description }),
+    ...(origin !== undefined ? { origin } : {}),
+    ...(grossWeightPerUnit !== undefined ? { grossWeightPerUnit } : {}),
+    ...(apiPercent != null ? { apiPercent } : {}),
+  };
 }
 
 function toSkuDto(payload: Partial<SkuInput>) {

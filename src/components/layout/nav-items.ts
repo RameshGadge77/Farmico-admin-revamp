@@ -6,6 +6,7 @@ import {
   FileText,
   Gauge,
   Handshake,
+  LifeBuoy,
   Package,
   PackagePlus,
   Settings2,
@@ -42,7 +43,14 @@ export const dashboardNavGroups: DashboardNavGroup[] = [
   },
   {
     label: "Operations",
-    items: [{ href: "/dashboard/deal-rooms", label: "Deal Rooms", icon: Handshake }],
+    items: [
+      { href: "/dashboard/deal-rooms", label: "Deal Rooms", icon: Handshake },
+      {
+        href: "/dashboard/help-and-support",
+        label: "Help & Support",
+        icon: LifeBuoy,
+      },
+    ],
   },
   {
     label: "Products",

@@ -134,6 +134,15 @@ export const productListingSchema = z
         qualityPass: z.boolean().optional().catch(undefined),
         benchmarkConfidence: z.number().optional().catch(undefined),
         lastQualityTestedAt: z.string().optional().catch(undefined),
+        origin: z.string().optional().catch(undefined),
+        grossWeightPerUnit: z.number().optional().catch(undefined),
+        cropSeason: z.any().optional().catch(undefined),
+        moisturePercentage: z.any().optional().catch(undefined),
+        brokenDamagedPercentage: z.any().optional().catch(undefined),
+        kernelInShell: z.any().optional().catch(undefined),
+        sizeCount: z.any().optional().catch(undefined),
+        foreignMaterialPercentage: z.any().optional().catch(undefined),
+        applicableLotAttributes: z.array(z.any()).optional().catch(undefined),
         createdAt: z.string().optional().catch(undefined),
       })
       .passthrough(),
@@ -164,8 +173,31 @@ export const listingUpdateSchema = z.object({
     .or(z.literal("")),
 });
 
+export const verifyLotAttributesSchema = z.object({
+  attributes: z
+    .array(
+      z.object({
+        key: z.enum([
+          "cropSeason",
+          "moisturePercentage",
+          "brokenDamagedPercentage",
+          "kernelInShell",
+          "sizeCount",
+          "foreignMaterialPercentage",
+        ]),
+        value: z.union([z.string(), z.number()]),
+        status: z
+          .enum(["FARMICO_VERIFIED", "AI_QUALITY_VERIFIED"])
+          .optional(),
+        note: z.string().optional(),
+      }),
+    )
+    .min(1),
+});
+
 export type ProductListing = z.infer<typeof productListingSchema>;
 export type ListingUpdateInput = z.infer<typeof listingUpdateSchema>;
+export type VerifyLotAttributesInput = z.infer<typeof verifyLotAttributesSchema>;
 export type PendingListingStage = "pending_stage1" | "pending_stage2";
 
 function toListingUpdateDto(payload: Partial<ListingUpdateInput>) {
@@ -199,6 +231,13 @@ export const productListingsEndpoint = {
     const response = await apiClient.patch<unknown, ReturnType<typeof toListingUpdateDto>>(
       `/product-listings/${encodeURIComponent(id)}`,
       toListingUpdateDto(payload),
+    );
+    return mutationResponseSchema.passthrough().parse(response);
+  },
+  async verifyLotAttributes(id: string, payload: VerifyLotAttributesInput) {
+    const response = await apiClient.post<unknown, VerifyLotAttributesInput>(
+      `/product-listings/${encodeURIComponent(id)}/lot-attributes/verify`,
+      payload,
     );
     return mutationResponseSchema.passthrough().parse(response);
   },
