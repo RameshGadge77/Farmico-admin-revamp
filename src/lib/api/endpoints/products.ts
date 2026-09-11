@@ -44,7 +44,9 @@ export const productInputSchema = z.object({
     if (value === "" || value === null || value === undefined) return undefined;
     const parsed = typeof value === "number" ? value : Number(value);
     return Number.isFinite(parsed) ? parsed : value;
-  }, z.number({ required_error: "Gross weight per unit is required." }).min(0, "Gross weight per unit must be 0 or greater.")),
+  }, z.number({
+    error: "Gross weight per unit is required.",
+  }).min(0, "Gross weight per unit must be 0 or greater.")),
   apiPercent: z.preprocess((value) => {
     if (value === "" || value === null || value === undefined) return undefined;
     const parsed = typeof value === "number" ? value : Number(value);
