@@ -159,8 +159,8 @@ export default function ProductsPage() {
         qualityType: getReferenceId(record?.qualityType),
         lowestTradeableUnit: record?.lowestTradeableUnit ?? 1,
         origin: record?.origin ?? "",
-        grossWeightPerUnit: record?.grossWeightPerUnit ?? "",
-        apiPercent: record?.apiPercent ?? "",
+        grossWeightPerUnit: record?.grossWeightPerUnit,
+        apiPercent: record?.apiPercent,
         description: record?.description ?? "",
       })}
     />
