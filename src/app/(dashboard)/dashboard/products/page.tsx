@@ -13,6 +13,7 @@ import {
   productsEndpoint,
   type Product,
 } from "@/lib/api/endpoints/products";
+import { type CsvRow } from "@/lib/csv";
 import { queryKeys } from "@/lib/queries/keys";
 
 type PopulatedReference = {
@@ -42,6 +43,22 @@ function getAttributeLabel(attribute: { name: string; value: string }) {
   return attribute.name === attribute.value
     ? attribute.name
     : `${attribute.name} (${attribute.value})`;
+}
+
+function buildProductCsvRows(products: Product[]): CsvRow[] {
+  return products.map((record) => ({
+    "Product ID": record.id,
+    Name: record.name,
+    Commodity: getReferenceDisplay(record.commodity),
+    Packaging: getReferenceDisplay(record.packagingUnit),
+    Category: getReferenceDisplay(record.category),
+    Quality: getReferenceDisplay(record.qualityType),
+    "Lowest Tradeable Unit": record.lowestTradeableUnit,
+    Origin: record.origin ?? "",
+    "Gross Weight per Unit (kg)": record.grossWeightPerUnit ?? "",
+    "API %": record.apiPercent ?? "",
+    Description: record.description ?? "",
+  }));
 }
 
 function ProductListingActions({ record }: { record: Product }) {
@@ -152,6 +169,10 @@ export default function ProductsPage() {
           .join(" ")
       }
       renderRowActions={(record) => <ProductListingActions record={record} />}
+      exportCsv={{
+        filenamePrefix: "products",
+        buildRows: buildProductCsvRows,
+      }}
       getDefaults={(record) => ({
         commodity: getReferenceId(record?.commodity),
         packagingUnit: getReferenceId(record?.packagingUnit),

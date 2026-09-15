@@ -7,6 +7,7 @@ import {
   ChevronRight,
   Check,
   ChevronsUpDown,
+  Download,
   Pencil,
   Plus,
   RefreshCw,
@@ -43,6 +44,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
+import { csvDateStamp, downloadCsv, type CsvRow } from "@/lib/csv";
 import { cn } from "@/lib/utils";
 import {
   Table,
@@ -95,6 +97,10 @@ type ResourcePageProps<TRecord extends { id: string }, TInput extends Record<str
   filterRecord?: (record: TRecord) => boolean;
   renderRowActions?: (record: TRecord) => React.ReactNode;
   getDefaults?: (record?: TRecord) => Partial<TInput>;
+  exportCsv?: {
+    filenamePrefix: string;
+    buildRows: (records: TRecord[]) => CsvRow[];
+  };
 };
 
 function ImageUploadField({
@@ -304,6 +310,7 @@ export function ResourcePage<
   filterRecord,
   renderRowActions,
   getDefaults,
+  exportCsv,
 }: ResourcePageProps<TRecord, TInput>) {
   const queryClient = useQueryClient();
   const [editingRecord, setEditingRecord] = React.useState<TRecord>();
@@ -425,6 +432,21 @@ export function ResourcePage<
 
   const isSaving = createMutation.isPending || updateMutation.isPending;
 
+  function handleDownloadCsv() {
+    if (!exportCsv || !filteredRecords.length) {
+      return;
+    }
+
+    try {
+      const rows = exportCsv.buildRows(filteredRecords);
+      downloadCsv(`${exportCsv.filenamePrefix}-${csvDateStamp()}.csv`, rows);
+    } catch (error) {
+      window.alert(
+        error instanceof Error ? error.message : "Unable to download CSV.",
+      );
+    }
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
@@ -435,7 +457,18 @@ export function ResourcePage<
           </h1>
           <p className="max-w-2xl text-sm leading-6 text-muted">{description}</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          {exportCsv ? (
+            <Button
+              variant="outline"
+              type="button"
+              onClick={handleDownloadCsv}
+              disabled={!totalRecords || query.isLoading}
+            >
+              <Download aria-hidden="true" />
+              Download as CSV
+            </Button>
+          ) : null}
           <Button variant="outline" onClick={() => query.refetch()}>
             <RefreshCw aria-hidden="true" />
             Refresh
