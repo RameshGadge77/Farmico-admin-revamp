@@ -3,8 +3,14 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { ResourcePage } from "@/features/admin/resource-page";
-import { skuInputSchema, skusEndpoint, productsEndpoint } from "@/lib/api/endpoints/products";
+import {
+  skuInputSchema,
+  skusEndpoint,
+  productsEndpoint,
+  type Sku,
+} from "@/lib/api/endpoints/products";
 import { storageUnitsEndpoint } from "@/lib/api/endpoints/storage-units";
+import { type CsvRow } from "@/lib/csv";
 import { queryKeys } from "@/lib/queries/keys";
 
 type PopulatedReference = {
@@ -136,6 +142,45 @@ function formatDate(value?: string) {
   }).format(new Date(`${dateValue}T00:00:00`));
 }
 
+function getStorageUnitCsvLabel(
+  value: unknown,
+  options: { label: string; value: string }[],
+  fallbackUnit?: string,
+) {
+  const resolvedLabel = getOptionLabel(options, value);
+  const populatedLabel = getReferenceDisplay(value);
+
+  return (
+    resolvedLabel ||
+    (!isMongoId(populatedLabel) ? populatedLabel : "") ||
+    (fallbackUnit && !isMongoId(fallbackUnit) ? fallbackUnit : "") ||
+    "Unknown storage unit"
+  );
+}
+
+function buildSkuCsvRows(
+  skus: Sku[],
+  productOptions: { label: string; value: string }[],
+  storageUnitOptions: { label: string; value: string }[],
+): CsvRow[] {
+  return skus.map((record) => ({
+    "SKU ID": record.skuId || record.id,
+    "Receipt ID": record.receiptId,
+    Product:
+      getOptionLabel(productOptions, record.productId) ||
+      getReferenceDisplay(record.productId) ||
+      record.product,
+    "Storage Unit": getStorageUnitCsvLabel(
+      record.storageUnit,
+      storageUnitOptions,
+      record.unit,
+    ),
+    "Expiry Date": formatDate(record.bestBefore),
+    "Brand Name": record.brandName ?? "",
+    Status: record.status,
+  }));
+}
+
 export default function CreateSkuPage() {
   const productsQuery = useQuery({
     queryKey: queryKeys.products,
@@ -205,6 +250,11 @@ export default function CreateSkuPage() {
       create={skusEndpoint.create}
       update={skusEndpoint.update}
       remove={skusEndpoint.remove}
+      exportCsv={{
+        filenamePrefix: "skus",
+        buildRows: (records) =>
+          buildSkuCsvRows(records, productOptions, storageUnitOptions),
+      }}
       getDefaults={(record) => ({
         receiptId: record?.receiptId ?? "",
         productId: getReferenceId(record?.productId),
