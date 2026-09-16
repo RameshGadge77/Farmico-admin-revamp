@@ -29,12 +29,15 @@ import {
   productListingsEndpoint,
   type ListingUpdateInput,
   type ProductListing,
+  type UpdateLotAttributesInput,
 } from "@/lib/api/endpoints/product-listings";
 import {
   formatLotDeclaredDisplay,
+  getApplicableLotAttributeDefinitions,
   getUnverifiedLotFieldLabels,
   isLotInspectionVerified,
   resolveInspectionFields,
+  type LotAttributeDefinition,
   type LotAttributeKey,
 } from "@/lib/lot-attributes";
 import type { Commodity } from "@/lib/api/endpoints/commodities";
@@ -569,6 +572,61 @@ function MediaDetailsDialog({
   );
 }
 
+function getLotMetricSide(
+  listing: ProductListing | undefined,
+  key: LotAttributeKey,
+  side: "declared" | "verified",
+) {
+  if (!listing) return "";
+  const metric = (listing as Record<string, unknown>)[key];
+  if (!metric || typeof metric !== "object") return "";
+  const value = (metric as { declared?: unknown; verified?: unknown })[side];
+  if (value === undefined || value === null || `${value}`.trim() === "") {
+    return "";
+  }
+  return String(value);
+}
+
+function parseLotFormValue(
+  field: LotAttributeDefinition,
+  raw: string,
+): string | number {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    throw new Error(`${field.label} is empty.`);
+  }
+
+  if (field.valueType === "number") {
+    const num = Number(trimmed);
+    if (!Number.isFinite(num)) {
+      throw new Error(`${field.label} must be a number.`);
+    }
+    if (field.min !== undefined && num < field.min) {
+      throw new Error(
+        `${field.label} must be at least ${field.min}${field.unit || ""}.`,
+      );
+    }
+    if (field.max !== undefined && num > field.max) {
+      throw new Error(
+        `${field.label} must be at most ${field.max}${field.unit || ""}.`,
+      );
+    }
+    return num;
+  }
+
+  if (field.valueType === "enum") {
+    const normalized = trimmed.toUpperCase().replace(/[\s-]+/g, "_");
+    if (!field.options?.includes(normalized)) {
+      throw new Error(
+        `${field.label} must be one of: ${field.options?.join(", ")}.`,
+      );
+    }
+    return normalized;
+  }
+
+  return trimmed;
+}
+
 function ListingEditDialog({
   listing,
   isOpen,
@@ -582,12 +640,37 @@ function ListingEditDialog({
 }) {
   const queryClient = useQueryClient();
   const formId = listing ? `edit-listing-${listing.id}` : "edit-listing";
+  const lotFields = React.useMemo(() => getApplicableLotAttributeDefinitions(), []);
 
   const mutation = useMutation({
-    mutationFn: (payload: ListingUpdateInput) =>
-      listing
-        ? productListingsEndpoint.update(listing.id, payload)
-        : Promise.reject(new Error("No listing selected.")),
+    mutationFn: async (payload: {
+      listing: ListingUpdateInput;
+      declared: UpdateLotAttributesInput;
+      verified: Array<{
+        key: LotAttributeKey;
+        value: string | number;
+        status: "FARMICO_VERIFIED";
+      }>;
+    }) => {
+      if (!listing) {
+        throw new Error("No listing selected.");
+      }
+
+      await productListingsEndpoint.update(listing.id, payload.listing);
+
+      if (Object.keys(payload.declared).length > 0) {
+        await productListingsEndpoint.updateLotAttributes(
+          listing.id,
+          payload.declared,
+        );
+      }
+
+      if (payload.verified.length > 0) {
+        await productListingsEndpoint.verifyLotAttributes(listing.id, {
+          attributes: payload.verified,
+        });
+      }
+    },
     onSuccess: async () => {
       await Promise.all(
         queryKeysToInvalidate.map((queryKey) =>
@@ -603,10 +686,13 @@ function ListingEditDialog({
 
   return (
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent className="max-h-[85vh] max-w-3xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Edit Listing</DialogTitle>
-          <DialogDescription>Update listing inventory, status, and expiry details.</DialogDescription>
+          <DialogDescription>
+            Update inventory, status, and both seller-declared and FARMICO-verified
+            lot information.
+          </DialogDescription>
         </DialogHeader>
         <form
           key={formId}
@@ -615,13 +701,55 @@ function ListingEditDialog({
           onSubmit={(event) => {
             event.preventDefault();
             const formData = new FormData(event.currentTarget);
-            mutation.mutate({
-              availableUnits: Number(formData.get("availableUnits") ?? 0),
-              listedQuantity: Number(formData.get("listedQuantity") ?? 0),
-              bestBefore: String(formData.get("bestBefore") ?? ""),
-              status: String(formData.get("status") ?? "active") as ListingUpdateInput["status"],
-              description: String(formData.get("description") ?? ""),
-            });
+
+            try {
+              const declared: UpdateLotAttributesInput = {};
+              const verified: Array<{
+                key: LotAttributeKey;
+                value: string | number;
+                status: "FARMICO_VERIFIED";
+              }> = [];
+
+              for (const field of lotFields) {
+                const declaredRaw = String(
+                  formData.get(`declared-${field.key}`) ?? "",
+                ).trim();
+                const verifiedRaw = String(
+                  formData.get(`verified-${field.key}`) ?? "",
+                ).trim();
+
+                if (declaredRaw) {
+                  const value = parseLotFormValue(field, declaredRaw);
+                  (declared as Record<string, string | number>)[field.key] = value;
+                }
+
+                if (verifiedRaw) {
+                  verified.push({
+                    key: field.key,
+                    value: parseLotFormValue(field, verifiedRaw),
+                    status: "FARMICO_VERIFIED",
+                  });
+                }
+              }
+
+              mutation.mutate({
+                listing: {
+                  availableUnits: Number(formData.get("availableUnits") ?? 0),
+                  listedQuantity: Number(formData.get("listedQuantity") ?? 0),
+                  bestBefore: String(formData.get("bestBefore") ?? ""),
+                  status: String(
+                    formData.get("status") ?? "active",
+                  ) as ListingUpdateInput["status"],
+                  description: String(formData.get("description") ?? ""),
+                },
+                declared,
+                verified,
+              });
+            } catch (error) {
+              toast.error(
+                error instanceof Error ? error.message : "Invalid lot values.",
+              );
+            }
           }}
         >
           <div className="space-y-2">
@@ -675,6 +803,120 @@ function ListingEditDialog({
               defaultValue={listing?.description ?? ""}
             />
           </div>
+
+          <section className="space-y-3 rounded-lg border border-border p-4">
+            <div>
+              <h3 className="text-sm font-semibold tracking-wide text-foreground">
+                Lot information
+              </h3>
+              <p className="mt-1 text-xs text-muted">
+                Add or update seller-declared and FARMICO-verified values. Leave a
+                side blank to keep it unchanged.
+              </p>
+            </div>
+            <div className="overflow-x-auto rounded-md border border-border">
+              <table className="w-full min-w-[560px] text-sm">
+                <thead className="bg-surface-muted">
+                  <tr className="border-b border-border text-left">
+                    <th className="px-3 py-2 font-medium text-foreground">Field</th>
+                    <th className="px-3 py-2 font-medium text-foreground">
+                      Seller Declared
+                    </th>
+                    <th className="px-3 py-2 font-medium text-foreground">
+                      FARMICO Verified
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {lotFields.map((field) => {
+                    const declaredDefault = getLotMetricSide(
+                      listing,
+                      field.key,
+                      "declared",
+                    );
+                    const verifiedDefault = getLotMetricSide(
+                      listing,
+                      field.key,
+                      "verified",
+                    );
+                    const declaredId = `declared-${field.key}`;
+                    const verifiedId = `verified-${field.key}`;
+
+                    return (
+                      <tr
+                        key={field.key}
+                        className="border-b border-border last:border-b-0"
+                      >
+                        <td className="align-top px-3 py-3 font-medium text-foreground">
+                          {field.label}
+                          {field.unit ? (
+                            <span className="ml-1 text-xs font-normal text-muted">
+                              ({field.unit})
+                            </span>
+                          ) : null}
+                        </td>
+                        <td className="align-top px-3 py-3">
+                          {field.valueType === "enum" ? (
+                            <NativeSelect
+                              id={declaredId}
+                              name={declaredId}
+                              defaultValue={declaredDefault}
+                            >
+                              <option value="">—</option>
+                              {(field.options ?? []).map((option) => (
+                                <option key={option} value={option}>
+                                  {formatLotDeclaredDisplay(field.key, option)}
+                                </option>
+                              ))}
+                            </NativeSelect>
+                          ) : (
+                            <Input
+                              id={declaredId}
+                              name={declaredId}
+                              type={field.valueType === "number" ? "number" : "text"}
+                              step={field.valueType === "number" ? "any" : undefined}
+                              min={field.min}
+                              max={field.max}
+                              placeholder={field.placeholder}
+                              defaultValue={declaredDefault}
+                            />
+                          )}
+                        </td>
+                        <td className="align-top px-3 py-3">
+                          {field.valueType === "enum" ? (
+                            <NativeSelect
+                              id={verifiedId}
+                              name={verifiedId}
+                              defaultValue={verifiedDefault}
+                            >
+                              <option value="">—</option>
+                              {(field.options ?? []).map((option) => (
+                                <option key={option} value={option}>
+                                  {formatLotDeclaredDisplay(field.key, option)}
+                                </option>
+                              ))}
+                            </NativeSelect>
+                          ) : (
+                            <Input
+                              id={verifiedId}
+                              name={verifiedId}
+                              type={field.valueType === "number" ? "number" : "text"}
+                              step={field.valueType === "number" ? "any" : undefined}
+                              min={field.min}
+                              max={field.max}
+                              placeholder={field.placeholder}
+                              defaultValue={verifiedDefault}
+                            />
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancel

@@ -195,9 +195,19 @@ export const verifyLotAttributesSchema = z.object({
     .min(1),
 });
 
+export const updateLotAttributesSchema = z.object({
+  cropSeason: z.string().optional(),
+  moisturePercentage: z.number().optional(),
+  brokenDamagedPercentage: z.number().optional(),
+  kernelInShell: z.enum(["KERNEL", "IN_SHELL"]).optional(),
+  sizeCount: z.string().optional(),
+  foreignMaterialPercentage: z.number().optional(),
+});
+
 export type ProductListing = z.infer<typeof productListingSchema>;
 export type ListingUpdateInput = z.infer<typeof listingUpdateSchema>;
 export type VerifyLotAttributesInput = z.infer<typeof verifyLotAttributesSchema>;
+export type UpdateLotAttributesInput = z.infer<typeof updateLotAttributesSchema>;
 export type PendingListingStage = "pending_stage1" | "pending_stage2";
 
 function toListingUpdateDto(payload: Partial<ListingUpdateInput>) {
@@ -231,6 +241,13 @@ export const productListingsEndpoint = {
     const response = await apiClient.patch<unknown, ReturnType<typeof toListingUpdateDto>>(
       `/product-listings/${encodeURIComponent(id)}`,
       toListingUpdateDto(payload),
+    );
+    return mutationResponseSchema.passthrough().parse(response);
+  },
+  async updateLotAttributes(id: string, payload: UpdateLotAttributesInput) {
+    const response = await apiClient.patch<unknown, UpdateLotAttributesInput>(
+      `/product-listings/${encodeURIComponent(id)}/lot-attributes`,
+      payload,
     );
     return mutationResponseSchema.passthrough().parse(response);
   },
