@@ -208,6 +208,7 @@ function UserDetailsDialog({
                 <Field label="Email" value={user.email} />
                 <Field label="Designation" value={user.designation} />
                 <Field label="Company" value={user.companyName} />
+                <Field label="Company Type" value={user.companyType} />
                 <Field label="Date of Birth" value={formatDate(user.dateOfBirth)} />
                 <Field label="Address" value={addressText(user)} />
               </CardContent>

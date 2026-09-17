@@ -6,6 +6,16 @@ import * as React from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import {
   Card,
@@ -34,8 +44,10 @@ type ReviewQueuePageProps<TRecord extends ReviewRecord> = {
   queryKey: readonly unknown[];
   columns: { name: string; label: string; render?: (record: TRecord) => React.ReactNode }[];
   list(): Promise<TRecord[]>;
-  approve(id: string): Promise<unknown>;
+  approve(id: string, allottedAmount?: number): Promise<unknown>;
   reject(id: string, reason: string): Promise<unknown>;
+  /** When set, approve opens a dialog to enter/allot a custom amount. */
+  getRequestedAmount?: (record: TRecord) => number;
 };
 
 export function ReviewQueuePage<TRecord extends ReviewRecord>({
@@ -46,10 +58,13 @@ export function ReviewQueuePage<TRecord extends ReviewRecord>({
   list,
   approve,
   reject,
+  getRequestedAmount,
 }: ReviewQueuePageProps<TRecord>) {
   const queryClient = useQueryClient();
   const [page, setPage] = React.useState(1);
   const [pageSize, setPageSize] = React.useState(10);
+  const [approvingRecord, setApprovingRecord] = React.useState<TRecord>();
+  const [allotmentAmount, setAllotmentAmount] = React.useState("");
   const query = useQuery({ queryKey, queryFn: list });
   const totalRecords = query.data?.length ?? 0;
   const totalPages = Math.max(1, Math.ceil(totalRecords / pageSize));
@@ -62,9 +77,17 @@ export function ReviewQueuePage<TRecord extends ReviewRecord>({
   const invalidate = () => queryClient.invalidateQueries({ queryKey });
 
   const approveMutation = useMutation({
-    mutationFn: approve,
+    mutationFn: ({
+      id,
+      allottedAmount,
+    }: {
+      id: string;
+      allottedAmount?: number;
+    }) => approve(id, allottedAmount),
     onSuccess: async () => {
       await invalidate();
+      setApprovingRecord(undefined);
+      setAllotmentAmount("");
       toast.success("Request approved.");
     },
     onError: (error) =>
@@ -80,6 +103,42 @@ export function ReviewQueuePage<TRecord extends ReviewRecord>({
     onError: (error) =>
       toast.error(error instanceof Error ? error.message : "Reject failed."),
   });
+
+  function openApprove(record: TRecord) {
+    if (getRequestedAmount) {
+      const requested = getRequestedAmount(record);
+      setApprovingRecord(record);
+      setAllotmentAmount(
+        Number.isFinite(requested) && requested > 0 ? String(requested) : "",
+      );
+      return;
+    }
+
+    approveMutation.mutate({ id: record.id });
+  }
+
+  function submitAllotment(event: React.FormEvent) {
+    event.preventDefault();
+    if (!approvingRecord) {
+      return;
+    }
+
+    const amount = Number(allotmentAmount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      toast.error("Enter an allotment amount greater than 0.");
+      return;
+    }
+
+    approveMutation.mutate({
+      id: approvingRecord.id,
+      allottedAmount: amount,
+    });
+  }
+
+  const requestedForDialog =
+    approvingRecord && getRequestedAmount
+      ? getRequestedAmount(approvingRecord)
+      : undefined;
 
   return (
     <div className="space-y-6">
@@ -139,7 +198,7 @@ export function ReviewQueuePage<TRecord extends ReviewRecord>({
                           size="icon"
                           title="Approve"
                           disabled={approveMutation.isPending}
-                          onClick={() => approveMutation.mutate(record.id)}
+                          onClick={() => openApprove(record)}
                         >
                           <Check aria-hidden="true" />
                           <span className="sr-only">Approve</span>
@@ -219,6 +278,68 @@ export function ReviewQueuePage<TRecord extends ReviewRecord>({
           ) : null}
         </CardContent>
       </Card>
+
+      <Dialog
+        open={Boolean(approvingRecord)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setApprovingRecord(undefined);
+            setAllotmentAmount("");
+          }
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Allot funds</DialogTitle>
+            <DialogDescription>
+              Enter the amount to credit. You can allot less than the requested
+              amount.
+            </DialogDescription>
+          </DialogHeader>
+          <form className="space-y-4" onSubmit={submitAllotment}>
+            <div className="rounded-md border border-border bg-surface-muted px-3 py-2 text-sm text-muted">
+              Requested:{" "}
+              <span className="font-medium text-foreground">
+                ₹
+                {Number.isFinite(requestedForDialog)
+                  ? Number(requestedForDialog).toLocaleString("en-IN", {
+                      maximumFractionDigits: 2,
+                    })
+                  : "—"}
+              </span>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="allottedAmount">Allotment amount (₹)</Label>
+              <Input
+                id="allottedAmount"
+                name="allottedAmount"
+                type="number"
+                min="0.01"
+                step="any"
+                required
+                value={allotmentAmount}
+                onChange={(event) => setAllotmentAmount(event.target.value)}
+                autoFocus
+              />
+            </div>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setApprovingRecord(undefined);
+                  setAllotmentAmount("");
+                }}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={approveMutation.isPending}>
+                {approveMutation.isPending ? "Approving" : "Approve & allot"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

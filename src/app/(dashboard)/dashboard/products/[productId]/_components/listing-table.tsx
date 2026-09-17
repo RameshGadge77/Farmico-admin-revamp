@@ -142,6 +142,10 @@ function formatStorageName(value: unknown, storageUnits: StorageUnit[]) {
 }
 
 function formatStage(stage: string) {
+  if (stage === "pending_stage1" || stage === "pending_stage2") {
+    return "Pending";
+  }
+
   return stage
     .replace("pending_", "Pending ")
     .replace("approved_", "Approved ")
@@ -552,6 +556,65 @@ function MediaDetailsDialog({
                 ) : null}
               </DialogFooter>
             </section>
+
+            {listing.storageType === "external" ||
+            listing.externalStorage?.receiptImageUrl ||
+            listing.externalStorage?.name ? (
+              <section className="space-y-4 rounded-lg border border-border p-4">
+                <div>
+                  <h3 className="text-sm font-semibold tracking-wide text-foreground">
+                    EXTERNAL COLD STORAGE
+                  </h3>
+                  <p className="mt-1 text-xs text-muted">
+                    Facility details and receipt photo provided by the seller.
+                    This receipt is stored separately from compliance documents.
+                  </p>
+                </div>
+                <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
+                  <div>
+                    <dt className="text-xs font-medium uppercase tracking-wide text-muted">
+                      Brand
+                    </dt>
+                    <dd className="mt-1 text-foreground">
+                      {listing.externalStorage?.brandName || "—"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs font-medium uppercase tracking-wide text-muted">
+                      Facility
+                    </dt>
+                    <dd className="mt-1 text-foreground">
+                      {listing.externalStorage?.name || "—"}
+                    </dd>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <dt className="text-xs font-medium uppercase tracking-wide text-muted">
+                      Address
+                    </dt>
+                    <dd className="mt-1 text-foreground">
+                      {listing.externalStorage?.address || "—"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs font-medium uppercase tracking-wide text-muted">
+                      Contact
+                    </dt>
+                    <dd className="mt-1 text-foreground">
+                      {listing.externalStorage?.contact || "—"}
+                    </dd>
+                  </div>
+                </dl>
+                {listing.externalStorage?.receiptImageUrl ? (
+                  <MediaSection
+                    title="Receipt photo"
+                    urls={[listing.externalStorage.receiptImageUrl]}
+                    type="images"
+                  />
+                ) : (
+                  <p className="text-sm text-muted">No receipt photo uploaded.</p>
+                )}
+              </section>
+            ) : null}
 
             <section className="space-y-4">
               <h3 className="text-sm font-semibold tracking-wide text-foreground">

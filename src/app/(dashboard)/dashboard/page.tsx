@@ -2,6 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { Boxes, ClipboardCheck, Package, Users } from "lucide-react";
+import Link from "next/link";
 
 import {
   Card,
@@ -19,24 +20,28 @@ const statConfig = [
     key: "users" as const,
     detail: "Total platform accounts",
     icon: Users,
+    href: "/dashboard/users",
   },
   {
     label: "Products",
     key: "products" as const,
     detail: "Catalog products available to manage",
     icon: Package,
+    href: "/dashboard/products",
   },
   {
     label: "Commodities",
     key: "commodities" as const,
     detail: "Commodity master records",
     icon: Boxes,
+    href: "/dashboard/commodities",
   },
   {
-    label: "Pending users",
+    label: "Pending User Approvals",
     key: "pendingUsers" as const,
-    detail: "Accounts waiting for admin review",
+    detail: "Accounts waiting for admin approval",
     icon: ClipboardCheck,
+    href: "/dashboard/users/pending",
   },
 ];
 
@@ -73,20 +78,26 @@ export default function DashboardPage() {
           const value = isLoading ? "..." : String(data?.[stat.key] ?? 0);
 
           return (
-            <Card key={stat.label} className="bg-surface">
-              <CardHeader className="flex flex-row items-start justify-between gap-4 pb-3">
-                <div className="space-y-1">
-                  <CardDescription>{stat.label}</CardDescription>
-                  <CardTitle className="text-3xl">{value}</CardTitle>
-                </div>
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-surface-muted text-primary">
-                  <Icon className="size-5" aria-hidden="true" />
-                </span>
-              </CardHeader>
-              <CardContent>
-                <p className="text-sm text-muted">{stat.detail}</p>
-              </CardContent>
-            </Card>
+            <Link
+              key={stat.label}
+              href={stat.href}
+              className="group rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              <Card className="h-full bg-surface transition-colors group-hover:border-primary/40 group-hover:bg-surface-muted/40">
+                <CardHeader className="flex flex-row items-start justify-between gap-4 pb-3">
+                  <div className="space-y-1">
+                    <CardDescription>{stat.label}</CardDescription>
+                    <CardTitle className="text-3xl">{value}</CardTitle>
+                  </div>
+                  <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-surface-muted text-primary">
+                    <Icon className="size-5" aria-hidden="true" />
+                  </span>
+                </CardHeader>
+                <CardContent>
+                  <p className="text-sm text-muted">{stat.detail}</p>
+                </CardContent>
+              </Card>
+            </Link>
           );
         })}
       </section>

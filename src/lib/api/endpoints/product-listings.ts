@@ -136,6 +136,17 @@ export const productListingSchema = z
         lastQualityTestedAt: z.string().optional().catch(undefined),
         origin: z.string().optional().catch(undefined),
         grossWeightPerUnit: z.number().optional().catch(undefined),
+        storageType: z.enum(["farmico_partner", "external"]).optional().catch(undefined),
+        externalStorage: z
+          .object({
+            name: z.string().optional().catch(undefined),
+            address: z.string().optional().catch(undefined),
+            contact: z.string().optional().catch(undefined),
+            receiptImageUrl: z.string().optional().catch(undefined),
+            brandName: z.string().optional().catch(undefined),
+          })
+          .optional()
+          .catch(undefined),
         cropSeason: z.any().optional().catch(undefined),
         moisturePercentage: z.any().optional().catch(undefined),
         brokenDamagedPercentage: z.any().optional().catch(undefined),
@@ -158,7 +169,12 @@ export const productListingSchema = z
     createdAtLabel: formatDate(listing.createdAt),
     images: listing.media?.images ?? listing.images ?? [],
     videos: listing.media?.videos ?? listing.videos ?? [],
-    documents: listing.media?.documents ?? listing.documents ?? [],
+    documents: (() => {
+      const docs = listing.media?.documents ?? listing.documents ?? [];
+      const receiptUrl = listing.externalStorage?.receiptImageUrl;
+      if (!receiptUrl) return docs;
+      return docs.filter((url) => url !== receiptUrl);
+    })(),
   }));
 
 export const listingUpdateSchema = z.object({

@@ -384,10 +384,10 @@ export default function DealRoomsPage() {
       </div>
 
       <div className="grid gap-3 sm:grid-cols-3">
-        <StatTile label="Visible deals" value={String(total)} icon={Users} />
-        <StatTile label="Active on page" value={String(activeRooms)} icon={RefreshCw} />
+        <StatTile label="Total Deals" value={String(total)} icon={Users} />
+        <StatTile label="Disputed Deals" value={String(activeRooms)} icon={RefreshCw} />
         <StatTile
-          label="Page trade value"
+          label="Total Deal Value"
           value={`₹${formatAmount(pageTradeValue)}`}
           icon={CircleDollarSign}
         />

@@ -48,7 +48,6 @@ function getAttributeLabel(attribute: { name: string; value: string }) {
 function buildProductCsvRows(products: Product[]): CsvRow[] {
   return products.map((record) => ({
     "Product ID": record.id,
-    Name: record.name,
     Commodity: getReferenceDisplay(record.commodity),
     Packaging: getReferenceDisplay(record.packagingUnit),
     Category: getReferenceDisplay(record.category),
@@ -154,7 +153,6 @@ export default function ProductsPage() {
       searchPlaceholder="Search products by commodity, packaging, category, quality, or description"
       getSearchText={(record) =>
         [
-          record.name,
           getReferenceDisplay(record.commodity),
           getReferenceDisplay(record.packagingUnit),
           getReferenceDisplay(record.category),

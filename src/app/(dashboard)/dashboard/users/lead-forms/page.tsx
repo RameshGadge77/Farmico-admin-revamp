@@ -46,9 +46,20 @@ function formatDate(value?: string) {
 }
 
 function formatProducts(record: FundLeadForm) {
+  if (record.productLabel) {
+    return record.productLabel;
+  }
   return record.productsInterested?.length
     ? record.productsInterested.join(", ")
     : "-";
+}
+
+function formatRequestType(value?: string) {
+  const normalized = String(value || "").toLowerCase();
+  if (normalized === "sell") return "Sell";
+  if (normalized === "inquire") return "Inquire";
+  if (normalized === "buy") return "Buy";
+  return value ? value : "-";
 }
 
 function getTradeFinanceLabel(value: FundLeadForm["interestedInTradeFinance"]) {
@@ -65,17 +76,18 @@ function getTradeFinanceLabel(value: FundLeadForm["interestedInTradeFinance"]) {
 
 function buildLeadFormCsvRows(leads: FundLeadForm[]): CsvRow[] {
   return leads.map((lead) => ({
-    "Lead ID": lead.id,
+    "Enquiry ID": lead.id,
     Name: lead.name,
     Phone: lead.phoneNumber,
     Email: lead.email,
     City: lead.city ?? "",
-    Products: formatProducts(lead),
+    Type: formatRequestType(lead.requestType),
+    Product: formatProducts(lead),
+    Location: lead.location ?? "",
     "Trade Finance": getTradeFinanceLabel(lead.interestedInTradeFinance),
     User: lead.user,
     Description: lead.description ?? "",
     "Created At": formatDate(lead.createdAt),
-    "Updated At": formatDate(lead.updatedAt ?? lead.createdAt),
   }));
 }
 
@@ -136,7 +148,8 @@ export default function LeadFormsPage() {
             Lead Forms
           </h1>
           <p className="max-w-2xl text-sm leading-6 text-muted">
-            Review fund lead forms submitted by users and anonymous visitors.
+            Review each marketplace enquiry and contact details submitted by
+            users.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -157,7 +170,7 @@ export default function LeadFormsPage() {
 
       <Card className="bg-surface">
         <CardHeader>
-          <CardTitle className="text-base">Fund Lead Forms</CardTitle>
+          <CardTitle className="text-base">Marketplace Enquiries</CardTitle>
         </CardHeader>
         <CardContent>
           <div className="mb-4 max-w-md">
@@ -173,21 +186,21 @@ export default function LeadFormsPage() {
                   setSearch(event.target.value);
                   setPage(1);
                 }}
-                placeholder="Search by name, email, phone, city, product, or description"
-                aria-label="Search lead forms"
+                placeholder="Search by name, contact, product, type, or location"
+                aria-label="Search enquiries"
               />
             </div>
           </div>
 
           {query.isLoading ? (
             <div className="rounded-md border border-dashed border-border bg-surface-muted px-4 py-8 text-center text-sm text-muted">
-              Loading lead forms.
+              Loading enquiries.
             </div>
           ) : query.isError ? (
             <div className="rounded-md border border-dashed border-danger bg-surface-muted px-4 py-8 text-center text-sm text-danger">
               {query.error instanceof Error
                 ? query.error.message
-                : "Unable to load lead forms."}
+                : "Unable to load enquiries."}
             </div>
           ) : leads.length ? (
             <Table>
@@ -195,12 +208,12 @@ export default function LeadFormsPage() {
                 <TableRow>
                   <TableHead>Name</TableHead>
                   <TableHead>Contact</TableHead>
-                  <TableHead>City</TableHead>
-                  <TableHead>Products</TableHead>
+                  <TableHead>Type</TableHead>
+                  <TableHead>Product</TableHead>
+                  <TableHead>Location</TableHead>
                   <TableHead>Trade Finance</TableHead>
                   <TableHead>User</TableHead>
-                  <TableHead>Updated</TableHead>
-                  <TableHead>Description</TableHead>
+                  <TableHead>Submitted</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -213,10 +226,15 @@ export default function LeadFormsPage() {
                         <div className="text-xs text-muted">{lead.email || "-"}</div>
                       </div>
                     </TableCell>
-                    <TableCell>{lead.city || "-"}</TableCell>
+                    <TableCell>
+                      <Badge variant="secondary">
+                        {formatRequestType(lead.requestType)}
+                      </Badge>
+                    </TableCell>
                     <TableCell className="max-w-64">
                       <span className="line-clamp-2">{formatProducts(lead)}</span>
                     </TableCell>
+                    <TableCell>{lead.location || lead.city || "-"}</TableCell>
                     <TableCell>
                       <Badge
                         variant={
@@ -231,17 +249,14 @@ export default function LeadFormsPage() {
                     <TableCell className="max-w-64">
                       <span className="line-clamp-2">{lead.user}</span>
                     </TableCell>
-                    <TableCell>{formatDate(lead.updatedAt ?? lead.createdAt)}</TableCell>
-                    <TableCell className="max-w-72">
-                      <span className="line-clamp-2">{lead.description || "-"}</span>
-                    </TableCell>
+                    <TableCell>{formatDate(lead.createdAt)}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
             </Table>
           ) : (
             <div className="rounded-md border border-dashed border-border bg-surface-muted px-4 py-8 text-center text-sm text-muted">
-              {deferredSearch ? "No matching lead forms." : "No lead forms to display yet."}
+              {deferredSearch ? "No matching enquiries." : "No enquiries to display yet."}
             </div>
           )}
 

@@ -152,9 +152,11 @@ export const pendingUserSchema = z.preprocess(
     .extend({
       submittedAt: z.string().optional().catch(undefined),
       companyName: z.string().optional().catch(undefined),
+      companyType: z.string().optional().catch(undefined),
       designation: z.string().optional().catch(undefined),
       dateOfBirth: z.string().optional().catch(undefined),
       createdAt: z.string().optional().catch(undefined),
+      updatedAt: z.string().optional().catch(undefined),
       aadhaar: z.unknown().optional(),
       pan: z.unknown().optional(),
       gst: z.unknown().optional(),
@@ -163,6 +165,31 @@ export const pendingUserSchema = z.preprocess(
     })
     .passthrough(),
 );
+
+export const userDetailSchema = z.preprocess(
+  normalizeMongoId,
+  userObjectSchema
+    .extend({
+      companyName: z.string().optional().catch(undefined),
+      companyType: z.string().optional().catch(undefined),
+      designation: z.string().optional().catch(undefined),
+      dateOfBirth: z.string().optional().catch(undefined),
+      createdAt: z.string().optional().catch(undefined),
+      updatedAt: z.string().optional().catch(undefined),
+      aadhaar: z.unknown().optional(),
+      pan: z.unknown().optional(),
+      gst: z.unknown().optional(),
+      addresses: z.array(z.unknown()).optional().catch([]),
+      defaultAddress: z.unknown().optional(),
+      approvedBy: z.unknown().optional(),
+    })
+    .passthrough(),
+).transform((record) => ({
+  ...record,
+  license: getLicenseText(record),
+  licenseCategory: getLicenseCategory(record),
+  availableFunds: getAvailableFunds(record),
+}));
 
 export const fundRequestSchema = z
   .preprocess((value) => {
@@ -215,6 +242,7 @@ export const userInputSchema = z.object({
 
 
 export type UserRecord = z.infer<typeof userSchema>;
+export type UserDetail = z.infer<typeof userDetailSchema>;
 export type UserInput = z.infer<typeof userInputSchema>;
 export type PendingUser = z.infer<typeof pendingUserSchema>;
 export type FundRequest = z.infer<typeof fundRequestSchema>;
@@ -248,6 +276,9 @@ export const fundLeadFormSchema = z
     productsInterested: z.array(z.string()).optional().catch([]),
     interestedInTradeFinance: z.boolean().nullable().optional(),
     description: z.string().optional().catch(undefined),
+    requestType: z.string().optional().catch(undefined),
+    productLabel: z.string().optional().catch(undefined),
+    location: z.string().optional().catch(undefined),
     createdAt: z.string().optional().catch(undefined),
     updatedAt: z.string().optional().catch(undefined),
   }).passthrough())
@@ -294,6 +325,12 @@ export const usersEndpoint = {
       params: ADMIN_LIST_PARAMS,
     });
     return parseApiList(userSchema, response);
+  },
+  async get(id: string) {
+    const response = await apiClient.get<unknown>(
+      `/users/${encodeURIComponent(id)}`,
+    );
+    return userDetailSchema.parse(response);
   },
   async create(payload: UserInput) {
     const body = {
@@ -356,13 +393,17 @@ export const fundsEndpoint = {
     const response = await apiClient.get<unknown>("/funds/requests/pending");
     return parseApiList(fundRequestSchema, response);
   },
-  async approve(id: string) {
+  async approve(id: string, allottedAmount?: number) {
     const response = await apiClient.post<
       unknown,
-      { requestId: string; action: "APPROVED" }
+      { requestId: string; action: "APPROVED"; allottedAmount?: number }
     >(
       "/funds/requests/process",
-      { requestId: id, action: "APPROVED" },
+      {
+        requestId: id,
+        action: "APPROVED",
+        ...(allottedAmount !== undefined ? { allottedAmount } : {}),
+      },
     );
     return mutationResponseSchema.parse(response);
   },

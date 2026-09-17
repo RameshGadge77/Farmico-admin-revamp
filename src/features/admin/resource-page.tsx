@@ -96,6 +96,7 @@ type ResourcePageProps<TRecord extends { id: string }, TInput extends Record<str
   filters?: React.ReactNode;
   filterRecord?: (record: TRecord) => boolean;
   renderRowActions?: (record: TRecord) => React.ReactNode;
+  onRowClick?: (record: TRecord) => void;
   getDefaults?: (record?: TRecord) => Partial<TInput>;
   exportCsv?: {
     filenamePrefix: string;
@@ -309,6 +310,7 @@ export function ResourcePage<
   filters,
   filterRecord,
   renderRowActions,
+  onRowClick,
   getDefaults,
   exportCsv,
 }: ResourcePageProps<TRecord, TInput>) {
@@ -469,8 +471,15 @@ export function ResourcePage<
               Download as CSV
             </Button>
           ) : null}
-          <Button variant="outline" onClick={() => query.refetch()}>
-            <RefreshCw aria-hidden="true" />
+          <Button
+            variant="outline"
+            onClick={() => query.refetch()}
+            disabled={query.isFetching}
+          >
+            <RefreshCw
+              aria-hidden="true"
+              className={query.isFetching ? "animate-spin" : undefined}
+            />
             Refresh
           </Button>
           <Button onClick={openCreateDialog}>
@@ -532,7 +541,26 @@ export function ResourcePage<
               </TableHeader>
               <TableBody>
                 {paginatedRecords.map((record) => (
-                  <TableRow key={record.id}>
+                  <TableRow
+                    key={record.id}
+                    className={
+                      onRowClick
+                        ? "cursor-pointer hover:bg-surface-muted/70"
+                        : undefined
+                    }
+                    onClick={onRowClick ? () => onRowClick(record) : undefined}
+                    tabIndex={onRowClick ? 0 : undefined}
+                    onKeyDown={
+                      onRowClick
+                        ? (event) => {
+                            if (event.key === "Enter" || event.key === " ") {
+                              event.preventDefault();
+                              onRowClick(record);
+                            }
+                          }
+                        : undefined
+                    }
+                  >
                     {tableFields.map((field) => {
                       const content = field.render
                         ? field.render(record)
@@ -550,7 +578,10 @@ export function ResourcePage<
                         </TableCell>
                       );
                     })}
-                    <TableCell>
+                    <TableCell
+                      onClick={(event) => event.stopPropagation()}
+                      onKeyDown={(event) => event.stopPropagation()}
+                    >
                       <div className="flex justify-end gap-2">
                         {renderRowActions?.(record)}
                         <Button
