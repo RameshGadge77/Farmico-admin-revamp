@@ -62,6 +62,10 @@ function getErrorCode(status?: number, axiosCode?: string): ApiErrorCode {
     return "NOT_FOUND";
   }
 
+  if (status === 409) {
+    return "BAD_REQUEST";
+  }
+
   if (status >= 500) {
     return "SERVER_ERROR";
   }

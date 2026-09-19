@@ -67,6 +67,19 @@ export default function AttributesPage() {
       create={productAttributesEndpoint.create}
       update={productAttributesEndpoint.update}
       remove={productAttributesEndpoint.remove}
+      enableSearch
+      searchPlaceholder="Search attributes by name, type, quantity, or status"
+      getSearchText={(record) =>
+        [
+          record.name,
+          record.value,
+          record.type,
+          record.defaultQuantity,
+          record.isActive ? "active" : "inactive",
+        ]
+          .filter((value) => value !== undefined && value !== null && `${value}`.trim())
+          .join(" ")
+      }
       getDefaults={(record) => ({
         name: record?.name ?? "",
         value: record?.value ?? "",

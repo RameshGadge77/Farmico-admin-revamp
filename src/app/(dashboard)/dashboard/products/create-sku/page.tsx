@@ -250,6 +250,26 @@ export default function CreateSkuPage() {
       create={skusEndpoint.create}
       update={skusEndpoint.update}
       remove={skusEndpoint.remove}
+      enableSearch
+      searchPlaceholder="Search SKUs by ID, receipt, product, storage, brand, or status"
+      getSearchText={(record) =>
+        [
+          record.skuId,
+          record.id,
+          record.receiptId,
+          getOptionLabel(productOptions, record.productId) ||
+            getReferenceDisplay(record.productId) ||
+            record.product,
+          getOptionLabel(storageUnitOptions, record.storageUnit) ||
+            getReferenceDisplay(record.storageUnit) ||
+            record.unit,
+          formatDate(record.bestBefore),
+          record.brandName,
+          record.status,
+        ]
+          .filter((value) => value !== undefined && value !== null && `${value}`.trim())
+          .join(" ")
+      }
       exportCsv={{
         filenamePrefix: "skus",
         buildRows: (records) =>
