@@ -36,7 +36,8 @@ export const storageUnitSchema = z
         total: z.number().optional(),
       })
       .passthrough()
-      .catch({}),
+      .optional()
+      .catch(undefined),
   }).passthrough())
   .transform((value) => ({
     ...value,
@@ -55,8 +56,6 @@ export const storageUnitInputSchema = z.object({
   state: z.string().optional(),
   country: z.string().min(1, "Country is required."),
   postalCode: z.string().optional(),
-  capacityUnit: z.enum(["kg", "liters", "cubic_meters", "units"]).default("units"),
-  capacityTotal: z.coerce.number().positive("Capacity must be greater than zero."),
 });
 
 export type StorageUnit = z.infer<typeof storageUnitSchema>;
@@ -70,8 +69,6 @@ function toStorageUnitDto(payload: Partial<StorageUnitInput>) {
     state,
     country,
     postalCode,
-    capacityUnit,
-    capacityTotal,
     ...rest
   } = payload;
 
@@ -84,10 +81,6 @@ function toStorageUnitDto(payload: Partial<StorageUnitInput>) {
       ...(state ? { state } : {}),
       country,
       ...(postalCode ? { postalCode } : {}),
-    },
-    capacity: {
-      unit: capacityUnit ?? "units",
-      total: capacityTotal,
     },
   };
 }

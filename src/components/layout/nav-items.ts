@@ -64,7 +64,11 @@ export const dashboardNavGroups: DashboardNavGroup[] = [
       { href: "/dashboard/products", label: "Products", icon: Package },
       { href: "/dashboard/products/create-sku", label: "Create SKU", icon: PackagePlus },
       { href: "/dashboard/attributes", label: "Attributes", icon: Settings2 },
-      { href: "/dashboard/storage-units", label: "Storage Units", icon: Building2 },
+      {
+        href: "/dashboard/storage-units",
+        label: "Storage Locations",
+        icon: Building2,
+      },
       { href: "/dashboard/quality-test", label: "Quality Test", icon: ClipboardCheck },
     ],
   },

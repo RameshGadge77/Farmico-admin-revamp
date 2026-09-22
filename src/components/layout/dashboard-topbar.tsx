@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { LogOut, Menu } from "lucide-react";
+import { LogOut } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/features/auth/AuthProvider";
+import { DashboardMobileNav } from "./dashboard-mobile-nav";
 
 export function DashboardTopbar() {
   const { signOut } = useAuth();
@@ -12,9 +13,7 @@ export function DashboardTopbar() {
   return (
     <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-border bg-surface/95 px-4 backdrop-blur sm:px-6">
       <div className="flex min-w-0 items-center gap-3">
-        <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Open navigation">
-          <Menu className="size-5" />
-        </Button>
+        <DashboardMobileNav />
         <div className="min-w-0">
           <Link href="/dashboard" className="text-sm font-semibold text-primary lg:hidden">
             Farmico Admin
