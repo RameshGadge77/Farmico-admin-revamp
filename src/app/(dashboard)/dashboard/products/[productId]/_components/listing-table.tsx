@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Check, Eye, ExternalLink, FileText, Pencil, PlayCircle, Trash2, X } from "lucide-react";
+import { Check, ChevronDown, Eye, ExternalLink, FileText, Pencil, PlayCircle, Trash2, X } from "lucide-react";
 import * as React from "react";
 import { toast } from "sonner";
 
@@ -151,6 +151,44 @@ function formatStage(stage: string) {
     .replace("approved_", "Approved ")
     .replace("rejected_", "Rejected ")
     .replace("stage", "stage ");
+}
+
+function isExternalListing(listing: ProductListing) {
+  return (
+    listing.storageType === "external" ||
+    Boolean(listing.externalStorage?.name) ||
+    Boolean(listing.externalStorage?.receiptImageUrl)
+  );
+}
+
+function getListingProductId(listing: ProductListing) {
+  const value = listing.productId;
+  if (!value) return "";
+  if (typeof value === "string" || typeof value === "number") {
+    return String(value);
+  }
+  if (typeof value === "object") {
+    const record = value as { id?: unknown; _id?: unknown };
+    return String(record.id ?? record._id ?? "");
+  }
+  return "";
+}
+
+function formatProductOptionLabel(
+  product: Product,
+  commodities: Commodity[],
+  attributes: ProductAttribute[],
+) {
+  const commodity = resolveLookupName(product.commodity, commodities);
+  const category = resolveLookupName(product.category, attributes);
+  const packaging = resolveLookupName(product.packagingUnit, attributes);
+  const quality = resolveLookupName(product.qualityType, attributes);
+  const attributesLabel = [commodity, category, packaging, quality]
+    .filter(Boolean)
+    .join(" / ");
+  const productName =
+    product.name && product.name !== "Unnamed product" ? product.name : commodity;
+  return [productName, attributesLabel].filter(Boolean).join(" — ") || product.id;
 }
 
 function shortSkuId(value: string) {
@@ -994,6 +1032,250 @@ function ListingEditDialog({
   );
 }
 
+function ExternalAllotDialog({
+  listing,
+  isOpen,
+  onOpenChange,
+  products,
+  commodities,
+  attributes,
+  queryKeysToInvalidate,
+}: {
+  listing?: ProductListing;
+  isOpen: boolean;
+  onOpenChange(open: boolean): void;
+  products: Product[];
+  commodities: Commodity[];
+  attributes: ProductAttribute[];
+  queryKeysToInvalidate: readonly (readonly unknown[])[];
+}) {
+  const queryClient = useQueryClient();
+  const [productId, setProductId] = React.useState("");
+  const [quantity, setQuantity] = React.useState("");
+  const [productSearch, setProductSearch] = React.useState("");
+  const [productMenuOpen, setProductMenuOpen] = React.useState(false);
+  const productMenuRef = React.useRef<HTMLDivElement>(null);
+
+  React.useEffect(() => {
+    if (!listing || !isOpen) return;
+    setProductId(getListingProductId(listing));
+    setProductSearch("");
+    setProductMenuOpen(false);
+    setQuantity(
+      listing.originalQuantity > 0
+        ? String(listing.originalQuantity)
+        : listing.availableUnits > 0
+          ? String(listing.availableUnits)
+          : "",
+    );
+  }, [listing, isOpen]);
+
+  React.useEffect(() => {
+    if (!productMenuOpen) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (
+        productMenuRef.current &&
+        !productMenuRef.current.contains(event.target as Node)
+      ) {
+        setProductMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    return () => document.removeEventListener("mousedown", onPointerDown);
+  }, [productMenuOpen]);
+
+  const productOptions = React.useMemo(
+    () =>
+      products.map((product) => ({
+        product,
+        label: formatProductOptionLabel(product, commodities, attributes),
+      })),
+    [products, commodities, attributes],
+  );
+
+  const filteredProducts = React.useMemo(() => {
+    const query = productSearch.trim().toLowerCase();
+    if (!query) return productOptions;
+    return productOptions.filter(
+      ({ product, label }) =>
+        label.toLowerCase().includes(query) ||
+        product.id.toLowerCase().includes(query),
+    );
+  }, [productOptions, productSearch]);
+
+  const selectedProductLabel =
+    productOptions.find(({ product }) => product.id === productId)?.label ||
+    "Select product";
+
+  const mutation = useMutation({
+    mutationFn: () => {
+      if (!listing) {
+        return Promise.reject(new Error("No listing selected."));
+      }
+      const allotted = Number(quantity);
+      if (!productId) {
+        return Promise.reject(new Error("Select a product to allot."));
+      }
+      if (!Number.isFinite(allotted) || allotted <= 0) {
+        return Promise.reject(new Error("Enter a quantity greater than 0."));
+      }
+      return productListingsEndpoint.approveStage2(listing.id, {
+        productId,
+        quantity: allotted,
+      });
+    },
+    onSuccess: async () => {
+      await Promise.all(
+        queryKeysToInvalidate.map((queryKey) =>
+          queryClient.invalidateQueries({ queryKey }),
+        ),
+      );
+      toast.success("External listing approved with allotted product.");
+      onOpenChange(false);
+    },
+    onError: (error) =>
+      toast.error(
+        error instanceof Error ? error.message : "Listing approval failed.",
+      ),
+  });
+
+  return (
+    <Dialog open={isOpen} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Allot product &amp; approve</DialogTitle>
+          <DialogDescription>
+            Assign a catalog product and quantity for this external cold-storage
+            listing, then approve.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-4">
+          {listing?.externalStorage?.brandName ? (
+            <p className="text-sm text-muted">
+              Seller brand:{" "}
+              <span className="font-medium text-foreground">
+                {listing.externalStorage.brandName}
+              </span>
+              {listing.originalQuantity > 0 ? (
+                <>
+                  {" "}
+                  · Requested qty:{" "}
+                  <span className="font-medium text-foreground">
+                    {listing.originalQuantity}
+                  </span>
+                </>
+              ) : null}
+            </p>
+          ) : null}
+          <div className="space-y-2">
+            <Label htmlFor="external-allot-product">Product</Label>
+            <div className="relative" ref={productMenuRef}>
+              <button
+                id="external-allot-product"
+                type="button"
+                className="flex h-10 w-full items-center justify-between rounded-md border border-slate-200 bg-white px-3 py-2 text-left text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950"
+                aria-expanded={productMenuOpen}
+                aria-haspopup="listbox"
+                onClick={() => {
+                  setProductMenuOpen((open) => !open);
+                  setProductSearch("");
+                }}
+              >
+                <span
+                  className={
+                    productId
+                      ? "line-clamp-1 text-foreground"
+                      : "line-clamp-1 text-muted"
+                  }
+                >
+                  {selectedProductLabel}
+                </span>
+                <ChevronDown className="size-4 shrink-0 opacity-50" aria-hidden="true" />
+              </button>
+              {productMenuOpen ? (
+                <div className="absolute z-50 mt-1 w-full overflow-hidden rounded-md border border-slate-200 bg-white shadow-md">
+                  <div className="border-b border-slate-100 p-2">
+                    <Input
+                      autoFocus
+                      type="search"
+                      placeholder="Search products…"
+                      value={productSearch}
+                      onChange={(event) => setProductSearch(event.target.value)}
+                      autoComplete="off"
+                    />
+                  </div>
+                  <ul
+                    role="listbox"
+                    className="max-h-56 overflow-y-auto py-1"
+                  >
+                    {filteredProducts.length === 0 ? (
+                      <li className="px-3 py-2 text-sm text-muted">
+                        No products match your search.
+                      </li>
+                    ) : (
+                      filteredProducts.map(({ product, label }) => {
+                        const selected = product.id === productId;
+                        return (
+                          <li key={product.id}>
+                            <button
+                              type="button"
+                              role="option"
+                              aria-selected={selected}
+                              className={`flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-slate-100 ${
+                                selected ? "bg-slate-50 font-medium" : ""
+                              }`}
+                              onClick={() => {
+                                setProductId(product.id);
+                                setProductMenuOpen(false);
+                                setProductSearch("");
+                              }}
+                            >
+                              {selected ? (
+                                <Check className="size-4 shrink-0" aria-hidden="true" />
+                              ) : (
+                                <span className="size-4 shrink-0" aria-hidden="true" />
+                              )}
+                              <span className="line-clamp-2">{label}</span>
+                            </button>
+                          </li>
+                        );
+                      })
+                    )}
+                  </ul>
+                </div>
+              ) : null}
+            </div>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="external-allot-quantity">Allotted quantity</Label>
+            <Input
+              id="external-allot-quantity"
+              inputMode="numeric"
+              type="number"
+              min={1}
+              step={1}
+              value={quantity}
+              onChange={(event) => setQuantity(event.target.value)}
+            />
+          </div>
+        </div>
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            disabled={mutation.isPending}
+            onClick={() => mutation.mutate()}
+          >
+            {mutation.isPending ? "Approving…" : "Approve"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function RejectDialog({
   listing,
   stage,
@@ -1082,6 +1364,7 @@ export function ListingTable({
   const [deletingListing, setDeletingListing] = React.useState<ProductListing>();
   const [rejectingListing, setRejectingListing] = React.useState<ProductListing>();
   const [mediaListing, setMediaListing] = React.useState<ProductListing>();
+  const [allottingListing, setAllottingListing] = React.useState<ProductListing>();
   const showDescription = mode !== "pending" || stage !== "pending_stage1";
   const showMedia = mode === "pending" && stage !== "pending_stage1";
   const showCreatedAt = mode === "pending";
@@ -1193,7 +1476,9 @@ export function ListingTable({
                           title={
                             showMedia && !isLotInspectionVerified(listing)
                               ? `Verify lot information first: ${getUnverifiedLotFieldLabels(listing).join(", ") || "open Review / Inspect"}`
-                              : "Approve"
+                              : isExternalListing(listing)
+                                ? "Allot product & approve"
+                                : "Approve"
                           }
                           type="button"
                           disabled={
@@ -1213,6 +1498,10 @@ export function ListingTable({
                                 }.`,
                               );
                               setMediaListing(listing);
+                              return;
+                            }
+                            if (isExternalListing(listing)) {
+                              setAllottingListing(listing);
                               return;
                             }
                             approveMutation.mutate(listing);
@@ -1312,6 +1601,19 @@ export function ListingTable({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <ExternalAllotDialog
+        listing={allottingListing}
+        isOpen={Boolean(allottingListing)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setAllottingListing(undefined);
+          }
+        }}
+        products={products}
+        commodities={commodities}
+        attributes={attributes}
+        queryKeysToInvalidate={queryKeysToInvalidate}
+      />
       <RejectDialog
         listing={rejectingListing}
         stage={stage}

@@ -293,9 +293,16 @@ export const productListingsEndpoint = {
     );
     return mutationResponseSchema.passthrough().parse(response);
   },
-  async approveStage2(id: string) {
-    const response = await apiClient.post<unknown>(
+  async approveStage2(
+    id: string,
+    payload?: { productId?: string; quantity?: number },
+  ) {
+    const response = await apiClient.post<
+      unknown,
+      { productId?: string; quantity?: number } | undefined
+    >(
       `/product-listings/stage2-admin/${encodeURIComponent(id)}/approve`,
+      payload,
     );
     return mutationResponseSchema.passthrough().parse(response);
   },
