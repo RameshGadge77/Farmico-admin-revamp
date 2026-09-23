@@ -18,6 +18,7 @@ export const storageUnitSchema = z
     id: z.union([z.string(), z.number()]).transform(String),
     _id: z.union([z.string(), z.number()]).transform(String).optional(),
     storeId: z.string().optional().catch(undefined),
+    name: z.string().optional().catch(undefined),
     type: z.enum(["warehouse", "cold_storage"]).catch("warehouse"),
     address: z
       .object({
@@ -41,7 +42,10 @@ export const storageUnitSchema = z
   }).passthrough())
   .transform((value) => ({
     ...value,
-    name: value.storeId ?? `${value.type} ${value.address.city ?? ""}`.trim(),
+    name:
+      value.name?.trim() ||
+      value.storeId ||
+      `${value.type} ${value.address.city ?? ""}`.trim(),
     location: [value.address.city, value.address.state, value.address.country]
       .filter(Boolean)
       .join(", "),
@@ -49,6 +53,7 @@ export const storageUnitSchema = z
 
 export const storageUnitInputSchema = z.object({
   storeId: z.string().optional(),
+  name: z.string().min(1, "Storage unit name is required."),
   type: z.enum(["warehouse", "cold_storage"]),
   line1: z.string().min(1, "Address line 1 is required."),
   line2: z.string().optional(),

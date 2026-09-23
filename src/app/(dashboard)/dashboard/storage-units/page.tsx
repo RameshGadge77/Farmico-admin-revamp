@@ -16,14 +16,19 @@ export default function StorageUnitsPage() {
   return (
     <ResourcePage
       title="Storage Locations"
-      description="Add and manage warehouses / cold stores. City values here power marketplace location filters."
+      description="Add and manage warehouses / cold stores. City and storage unit name power marketplace location filters."
       queryKey={queryKeys.storageUnits}
       schema={storageUnitInputSchema}
       fields={[
         {
+          name: "name",
+          label: "Storage Unit Name",
+          render: (record) => record.name || "—",
+        },
+        {
           name: "storeId",
           label: "Store ID",
-          render: (record) => record.storeId || record.name || "—",
+          render: (record) => record.storeId || "—",
         },
         {
           name: "type",
@@ -79,11 +84,11 @@ export default function StorageUnitsPage() {
       update={storageUnitsEndpoint.update}
       remove={storageUnitsEndpoint.remove}
       enableSearch
-      searchPlaceholder="Search by store ID, city, state, or address"
+      searchPlaceholder="Search by name, store ID, city, state, or address"
       getSearchText={(record) =>
         [
-          record.storeId,
           record.name,
+          record.storeId,
           record.type,
           record.location,
           record.address?.line1,
@@ -97,6 +102,7 @@ export default function StorageUnitsPage() {
           .join(" ")
       }
       getDefaults={(record) => ({
+        name: record?.name ?? "",
         storeId: record?.storeId ?? "",
         type: record?.type ?? "warehouse",
         line1: record?.address?.line1 ?? "",
