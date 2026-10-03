@@ -194,39 +194,76 @@ export const userDetailSchema = z.preprocess(
 export const fundRequestSchema = z
   .preprocess((value) => {
     if (value && typeof value === "object") {
-      const record = value as { id?: unknown; _id?: unknown };
-      return { ...record, id: record.id ?? record._id };
+      const record = value as {
+        id?: unknown
+        _id?: unknown
+        userId?: unknown
+        requestedAmount?: unknown
+        amount?: unknown
+        allottedAmount?: unknown
+      }
+      const rawUserId = record.userId
+      const normalizedUserId =
+        rawUserId == null
+          ? undefined
+          : typeof rawUserId === "number"
+            ? String(rawUserId)
+            : rawUserId
+
+      const toNumber = (value: unknown) => {
+        if (value == null || value === "") return undefined
+        const parsed = Number(value)
+        return Number.isFinite(parsed) ? parsed : undefined
+      }
+
+      return {
+        ...record,
+        id: record.id ?? record._id,
+        userId: normalizedUserId,
+        requestedAmount: toNumber(record.requestedAmount),
+        amount: toNumber(record.amount),
+        allottedAmount: toNumber(record.allottedAmount),
+      }
     }
-    return value;
+    return value
   }, z.object({
     id: z.union([z.string(), z.number()]).transform(String),
     _id: z.union([z.string(), z.number()]).transform(String).optional(),
     userId: z
       .union([
         z.string(),
-        z.object({
-          name: z.string().optional(),
-          email: z.string().optional(),
-        }).passthrough(),
+        z.number().transform(String),
+        z
+          .object({
+            _id: z.union([z.string(), z.number()]).transform(String).optional(),
+            id: z.union([z.string(), z.number()]).transform(String).optional(),
+            name: z.string().nullish(),
+            email: z.string().nullish(),
+          })
+          .passthrough(),
       ])
-      .optional(),
+      .nullish(),
     user: z.string().optional(),
-    requestedAmount: z.number().optional(),
-    amount: z.number().optional(),
+    requestedAmount: z.number().nullish(),
+    allottedAmount: z.number().nullish(),
+    amount: z.number().nullish(),
     status: z.string().catch("PENDING"),
   }).passthrough())
   .transform((value) => {
     const populatedUser =
       typeof value.userId === "object" && value.userId
         ? [value.userId.name, value.userId.email].filter(Boolean).join(" - ")
-        : undefined;
+        : undefined
 
     return {
       ...value,
-      user: value.user ?? populatedUser ?? String(value.userId ?? "Unknown user"),
+      user:
+        value.user ||
+        populatedUser ||
+        (typeof value.userId === "string" ? value.userId : "Unknown user"),
       amount: value.amount ?? value.requestedAmount ?? 0,
-    };
-  });
+    }
+  })
 
 export const userInputSchema = z.object({
   name: z.string().min(2, "User name is required."),
