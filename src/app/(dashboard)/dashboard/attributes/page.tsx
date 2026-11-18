@@ -4,8 +4,22 @@ import { ResourcePage } from "@/features/admin/resource-page";
 import {
   productAttributeInputSchema,
   productAttributesEndpoint,
+  type ProductAttribute,
 } from "@/lib/api/endpoints/product-attributes";
+import { type CsvRow } from "@/lib/csv";
 import { queryKeys } from "@/lib/queries/keys";
+
+function buildAttributeCsvRows(attributes: ProductAttribute[]): CsvRow[] {
+  return attributes.map((record) => ({
+    "Attribute ID": record.id,
+    Name: record.name,
+    Value: record.value ?? "",
+    Type: record.type,
+    "Default Quantity": record.defaultQuantity ?? "",
+    Active: record.isActive ? "active" : "inactive",
+    Image: record.image ?? "",
+  }));
+}
 
 export default function AttributesPage() {
   return (
@@ -80,6 +94,10 @@ export default function AttributesPage() {
           .filter((value) => value !== undefined && value !== null && `${value}`.trim())
           .join(" ")
       }
+      exportCsv={{
+        filenamePrefix: "attributes",
+        buildRows: buildAttributeCsvRows,
+      }}
       getDefaults={(record) => ({
         name: record?.name ?? "",
         value: record?.value ?? "",

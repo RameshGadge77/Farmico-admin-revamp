@@ -1,8 +1,22 @@
 "use client";
 
 import { ResourcePage } from "@/features/admin/resource-page";
-import { commoditiesEndpoint, commodityInputSchema } from "@/lib/api/endpoints/commodities";
+import {
+  commoditiesEndpoint,
+  commodityInputSchema,
+  type Commodity,
+} from "@/lib/api/endpoints/commodities";
+import { type CsvRow } from "@/lib/csv";
 import { queryKeys } from "@/lib/queries/keys";
+
+function buildCommodityCsvRows(commodities: Commodity[]): CsvRow[] {
+  return commodities.map((record) => ({
+    "Commodity ID": record.id,
+    Name: record.name,
+    Description: record.description ?? "",
+    Active: record.isActive ? "active" : "inactive",
+  }));
+}
 
 export default function CommoditiesPage() {
   return (
@@ -31,6 +45,10 @@ export default function CommoditiesPage() {
           .filter(Boolean)
           .join(" ")
       }
+      exportCsv={{
+        filenamePrefix: "commodities",
+        buildRows: buildCommodityCsvRows,
+      }}
       getDefaults={(record) => ({
         name: record?.name ?? "",
         description: record?.description ?? "",
