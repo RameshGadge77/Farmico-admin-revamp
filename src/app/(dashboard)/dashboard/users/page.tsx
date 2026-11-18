@@ -40,7 +40,22 @@ import {
   type UserDetail,
   type UserRecord,
 } from "@/lib/api/endpoints/users";
+import { type CsvRow } from "@/lib/csv";
 import { queryKeys } from "@/lib/queries/keys";
+
+function buildUserCsvRows(users: UserRecord[]): CsvRow[] {
+  return users.map((record) => ({
+    "User ID": record.id,
+    Name: record.name ?? "",
+    Email: record.email ?? "",
+    Phone: record.phone ?? "",
+    Role: record.role ?? "",
+    License: record.license ?? "",
+    "License Category": record.licenseCategory ?? "",
+    "Available Funds": record.availableFunds ?? 0,
+    Status: record.status ?? "",
+  }));
+}
 
 type AnyRecord = Record<string, unknown>;
 
@@ -528,6 +543,10 @@ export default function UsersPage() {
         }
         renderRowActions={(record) => <UserBanAction record={record} />}
         onRowClick={(record) => setSelectedUserId(record.id)}
+        exportCsv={{
+          filenamePrefix: "users",
+          buildRows: buildUserCsvRows,
+        }}
         getDefaults={(record) => ({
           name: record?.name ?? "",
           email: record?.email ?? "",
