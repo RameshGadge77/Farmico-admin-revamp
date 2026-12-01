@@ -69,6 +69,7 @@ export const skuSchema = z
     productId: z.unknown().optional(),
     storageUnit: z.unknown().optional(),
     brandName: z.string().optional().catch(undefined),
+    partyName: z.string().optional().catch(undefined),
     bestBefore: z.string().optional().catch(undefined),
     status: z.string().catch("active"),
   }).passthrough())
@@ -98,6 +99,7 @@ export const skuInputSchema = z.object({
     .optional()
     .or(z.literal("")),
   brandName: z.string().optional(),
+  partyName: z.string().optional(),
 });
 
 export type Product = z.infer<typeof productSchema>;

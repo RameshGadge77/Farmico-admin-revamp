@@ -177,6 +177,7 @@ function buildSkuCsvRows(
     ),
     "Expiry Date": formatDate(record.bestBefore),
     "Brand Name": record.brandName ?? "",
+    "Party name": record.partyName ?? "",
     Status: record.status,
   }));
 }
@@ -245,13 +246,14 @@ export default function CreateSkuPage() {
           render: (record) => formatDate(record.bestBefore),
         },
         { name: "brandName", label: "Brand Name" },
+        { name: "partyName", label: "Party name" },
       ]}
       list={skusEndpoint.list}
       create={skusEndpoint.create}
       update={skusEndpoint.update}
       remove={skusEndpoint.remove}
       enableSearch
-      searchPlaceholder="Search SKUs by ID, receipt, product, storage, brand, or status"
+      searchPlaceholder="Search SKUs by ID, receipt, product, storage, brand, party, or status"
       getSearchText={(record) =>
         [
           record.skuId,
@@ -265,6 +267,7 @@ export default function CreateSkuPage() {
             record.unit,
           formatDate(record.bestBefore),
           record.brandName,
+          record.partyName,
           record.status,
         ]
           .filter((value) => value !== undefined && value !== null && `${value}`.trim())
@@ -281,6 +284,7 @@ export default function CreateSkuPage() {
         storageUnit: getReferenceId(record?.storageUnit),
         bestBefore: toDateInputValue(record?.bestBefore),
         brandName: record?.brandName ?? "",
+        partyName: record?.partyName ?? "",
       })}
     />
   );
