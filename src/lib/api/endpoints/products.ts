@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { apiClient } from "@/lib/api/client";
+import { apiClient, axiosClient } from "@/lib/api/client";
 import {
   ADMIN_LIST_PARAMS,
   mutationResponseSchema,
@@ -90,7 +90,7 @@ export const skuSchema = z
   }));
 
 export const skuInputSchema = z.object({
-  receiptId: z.string().min(1, "Receipt ID is required."),
+  receiptId: z.string().min(1, "Lot No. is required."),
   productId: z.string().min(1, "Product ID is required."),
   storageUnit: z.string().min(1, "Storage unit ID is required."),
   bestBefore: z
@@ -101,6 +101,80 @@ export const skuInputSchema = z.object({
   brandName: z.string().optional(),
   partyName: z.string().optional(),
 });
+
+export const skuBulkUploadResponseSchema = z.object({
+  totalProcessed: z.number().catch(0),
+  successful: z.number().catch(0),
+  failed: z.number().catch(0),
+  skipped: z.number().catch(0),
+  dryRun: z.boolean().optional().catch(undefined),
+  errors: z
+    .array(
+      z.object({
+        row: z.number().optional(),
+        receiptId: z.string().optional(),
+        productName: z.string().optional(),
+        partyName: z.string().optional(),
+        brandName: z.string().optional(),
+        error: z.string().optional(),
+      }),
+    )
+    .catch([]),
+  unmatchedProducts: z
+    .array(
+      z.object({
+        productName: z.string().catch(""),
+        commodityHint: z.string().optional(),
+        packQty: z.number().optional(),
+        packType: z.string().optional(),
+        qualityHint: z.string().optional(),
+        skuRowCount: z.number().catch(0),
+        error: z.string().catch(""),
+        sampleReceiptIds: z.array(z.string()).catch([]),
+      }),
+    )
+    .catch([]),
+  notCreatedSKUs: z
+    .array(
+      z.object({
+        row: z.number().optional(),
+        receiptId: z.string().optional(),
+        partyName: z.string().optional(),
+        brandName: z.string().optional(),
+        productName: z.string().optional(),
+        reason: z.string().catch(""),
+      }),
+    )
+    .catch([]),
+  skippedSKUs: z
+    .array(
+      z.object({
+        row: z.number().optional(),
+        receiptId: z.string().optional(),
+        partyName: z.string().optional(),
+        brandName: z.string().optional(),
+        productName: z.string().optional(),
+        reason: z.string().catch(""),
+      }),
+    )
+    .catch([]),
+  createdSKUs: z
+    .array(
+      z
+        .object({
+          skuId: z.string().optional(),
+          receiptId: z.string().optional(),
+          productId: z.string().optional(),
+          storageUnit: z.string().optional(),
+          partyName: z.string().optional(),
+          brandName: z.string().optional(),
+        })
+        .passthrough(),
+    )
+    .catch([]),
+});
+
+export type SkuBulkUploadResponse = z.infer<typeof skuBulkUploadResponseSchema>;
 
 export type Product = z.infer<typeof productSchema>;
 export type ProductInput = z.infer<typeof productInputSchema>;
@@ -193,5 +267,19 @@ export const skusEndpoint = {
       `/products/admin/skus/${encodeURIComponent(id)}`,
     );
     return mutationResponseSchema.passthrough().parse(response);
+  },
+  async bulkUpload(file: File, options?: { dryRun?: boolean }) {
+    const formData = new FormData();
+    formData.append("csvFile", file);
+    const response = await axiosClient.post<unknown>(
+      "/products/admin/skus/bulk-upload",
+      formData,
+      {
+        headers: { "Content-Type": "multipart/form-data" },
+        timeout: 5 * 60 * 1000,
+        params: options?.dryRun ? { dryRun: true } : undefined,
+      },
+    );
+    return skuBulkUploadResponseSchema.parse(response.data);
   },
 };

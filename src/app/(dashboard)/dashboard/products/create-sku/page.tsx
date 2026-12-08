@@ -1,16 +1,21 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Upload } from "lucide-react";
+import * as React from "react";
+import { toast } from "sonner";
 
+import { Button } from "@/components/ui/button";
 import { ResourcePage } from "@/features/admin/resource-page";
 import {
   skuInputSchema,
   skusEndpoint,
   productsEndpoint,
   type Sku,
+  type SkuBulkUploadResponse,
 } from "@/lib/api/endpoints/products";
 import { storageUnitsEndpoint } from "@/lib/api/endpoints/storage-units";
-import { type CsvRow } from "@/lib/csv";
+import { downloadCsv, type CsvRow } from "@/lib/csv";
 import { queryKeys } from "@/lib/queries/keys";
 
 type PopulatedReference = {
@@ -165,7 +170,7 @@ function buildSkuCsvRows(
 ): CsvRow[] {
   return skus.map((record) => ({
     "SKU ID": record.skuId || record.id,
-    "Receipt ID": record.receiptId,
+    "Lot No.": record.receiptId,
     Product:
       getOptionLabel(productOptions, record.productId) ||
       getReferenceDisplay(record.productId) ||
@@ -180,6 +185,147 @@ function buildSkuCsvRows(
     "Party name": record.partyName ?? "",
     Status: record.status,
   }));
+}
+
+function downloadSkuBulkReports(result: SkuBulkUploadResponse, prefix: string) {
+  const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
+
+  if (result.unmatchedProducts.length) {
+    downloadCsv(
+      `${prefix}-unmatched-products-${stamp}.csv`,
+      result.unmatchedProducts.map((row) => ({
+        productName: row.productName,
+        commodityHint: row.commodityHint ?? "",
+        packQty: row.packQty ?? "",
+        packType: row.packType ?? "",
+        qualityHint: row.qualityHint ?? "",
+        skuRowCount: row.skuRowCount,
+        error: row.error,
+        sampleReceiptIds: row.sampleReceiptIds.join("; "),
+      })),
+    );
+  }
+
+  if (result.notCreatedSKUs.length) {
+    downloadCsv(
+      `${prefix}-skus-not-created-${stamp}.csv`,
+      result.notCreatedSKUs.map((row) => ({
+        row: row.row ?? "",
+        receiptId: row.receiptId ?? "",
+        partyName: row.partyName ?? "",
+        brandName: row.brandName ?? "",
+        productName: row.productName ?? "",
+        reason: row.reason,
+      })),
+    );
+  }
+
+  if (result.skippedSKUs.length) {
+    downloadCsv(
+      `${prefix}-skus-skipped-duplicate-lot-${stamp}.csv`,
+      result.skippedSKUs.map((row) => ({
+        row: row.row ?? "",
+        receiptId: row.receiptId ?? "",
+        partyName: row.partyName ?? "",
+        brandName: row.brandName ?? "",
+        productName: row.productName ?? "",
+        reason: row.reason,
+      })),
+    );
+  }
+}
+
+function SkuBulkUploadActions() {
+  const queryClient = useQueryClient();
+  const uploadInputRef = React.useRef<HTMLInputElement>(null);
+  const previewInputRef = React.useRef<HTMLInputElement>(null);
+
+  const uploadMutation = useMutation({
+    mutationFn: ({ file, dryRun }: { file: File; dryRun: boolean }) =>
+      skusEndpoint.bulkUpload(file, { dryRun }),
+    onSuccess: (result, variables) => {
+      if (!variables.dryRun) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.skus });
+      }
+
+      downloadSkuBulkReports(
+        result,
+        variables.dryRun ? "sku-preview" : "sku-upload",
+      );
+
+      toast.success(
+        variables.dryRun
+          ? `Preview finished: ${result.successful} would create, ${result.skipped} skipped (duplicate lot), ${result.unmatchedProducts.length} unmatched products, ${result.notCreatedSKUs.length} not created.`
+          : `Bulk upload finished: ${result.successful} created, ${result.skipped} skipped (duplicate lot), ${result.failed} failed.`,
+      );
+
+      if (
+        result.unmatchedProducts.length ||
+        result.notCreatedSKUs.length ||
+        result.skippedSKUs.length
+      ) {
+        toast.message(
+          `Downloaded report CSVs: ${result.unmatchedProducts.length} unmatched products, ${result.skippedSKUs.length} duplicate lots skipped, ${result.notCreatedSKUs.length} SKUs not created.`,
+        );
+      }
+    },
+    onError: (error) => {
+      toast.error(
+        error instanceof Error ? error.message : "Unable to upload SKUs CSV.",
+      );
+    },
+  });
+
+  const pending = uploadMutation.isPending;
+
+  return (
+    <>
+      <Button
+        type="button"
+        variant="outline"
+        disabled={pending}
+        onClick={() => previewInputRef.current?.click()}
+      >
+        <Upload className="size-4" />
+        {pending ? "Working" : "Preview unmatched"}
+      </Button>
+      <Button
+        type="button"
+        variant="outline"
+        disabled={pending}
+        onClick={() => uploadInputRef.current?.click()}
+      >
+        <Upload className="size-4" />
+        {pending ? "Uploading" : "Bulk upload SKUs"}
+      </Button>
+      <input
+        ref={previewInputRef}
+        type="file"
+        accept=".csv,text/csv"
+        className="hidden"
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = "";
+          if (file) {
+            uploadMutation.mutate({ file, dryRun: true });
+          }
+        }}
+      />
+      <input
+        ref={uploadInputRef}
+        type="file"
+        accept=".csv,text/csv"
+        className="hidden"
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = "";
+          if (file) {
+            uploadMutation.mutate({ file, dryRun: false });
+          }
+        }}
+      />
+    </>
+  );
 }
 
 export default function CreateSkuPage() {
@@ -206,11 +352,12 @@ export default function CreateSkuPage() {
   return (
     <ResourcePage
       title="Create SKU"
-      description="Create and configure new stock keeping units."
+      description="Create and configure new stock keeping units. Lot No. is stored as receipt ID."
       queryKey={queryKeys.skus}
       schema={skuInputSchema}
+      headerActions={<SkuBulkUploadActions />}
       fields={[
-        { name: "receiptId", label: "Receipt ID" },
+        { name: "receiptId", label: "Lot No." },
         {
           name: "productId",
           label: "Product",
@@ -253,7 +400,7 @@ export default function CreateSkuPage() {
       update={skusEndpoint.update}
       remove={skusEndpoint.remove}
       enableSearch
-      searchPlaceholder="Search SKUs by ID, receipt, product, storage, brand, party, or status"
+      searchPlaceholder="Search SKUs by ID, lot no., product, storage, brand, party, or status"
       getSearchText={(record) =>
         [
           record.skuId,
