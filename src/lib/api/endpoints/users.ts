@@ -436,6 +436,8 @@ export const usersEndpoint = {
       formData,
       {
         headers: { "Content-Type": "multipart/form-data" },
+        // Bulk import can take minutes for large CSVs (bcrypt + license grants).
+        timeout: 5 * 60 * 1000,
       },
     );
     return bulkUploadResponseSchema.parse(response.data);
