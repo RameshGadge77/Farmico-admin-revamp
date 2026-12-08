@@ -1,11 +1,40 @@
 import { z } from "zod";
 
-import { apiClient } from "@/lib/api/client";
+import { apiClient, axiosClient } from "@/lib/api/client";
 import {
   ADMIN_LIST_PARAMS,
   mutationResponseSchema,
   parseApiList,
 } from "@/lib/api/schemas";
+
+export const bulkUploadResponseSchema = z.object({
+  totalProcessed: z.number().catch(0),
+  successful: z.number().catch(0),
+  failed: z.number().catch(0),
+  errors: z
+    .array(
+      z.object({
+        row: z.number().optional(),
+        email: z.string().optional(),
+        error: z.string().optional(),
+      }),
+    )
+    .catch([]),
+  createdUsers: z
+    .array(
+      z
+        .object({
+          name: z.string().optional(),
+          email: z.string().optional(),
+          role: z.string().optional(),
+          companyName: z.string().optional(),
+        })
+        .passthrough(),
+    )
+    .catch([]),
+});
+
+export type BulkUploadResponse = z.infer<typeof bulkUploadResponseSchema>;
 
 const userObjectSchema = z.object({
   id: z.union([z.string(), z.number()]).transform(String),
@@ -398,6 +427,18 @@ export const usersEndpoint = {
       `/users/${encodeURIComponent(id)}/unban`,
     );
     return mutationResponseSchema.parse(response);
+  },
+  async bulkUpload(file: File) {
+    const formData = new FormData();
+    formData.append("csvFile", file);
+    const response = await axiosClient.post<unknown>(
+      "/users/bulk-upload",
+      formData,
+      {
+        headers: { "Content-Type": "multipart/form-data" },
+      },
+    );
+    return bulkUploadResponseSchema.parse(response.data);
   },
 };
 

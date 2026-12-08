@@ -9,6 +9,7 @@ import {
   Phone,
   ShieldCheck,
   ShieldX,
+  Upload,
   User,
   Wallet,
 } from "lucide-react";
@@ -451,6 +452,59 @@ const userRoleFilterOptions = [
   { label: "Brokers", value: "broker" },
 ];
 
+function UserBulkUploadActions() {
+  const queryClient = useQueryClient();
+  const fileInputRef = React.useRef<HTMLInputElement>(null);
+
+  const uploadMutation = useMutation({
+    mutationFn: (file: File) => usersEndpoint.bulkUpload(file),
+    onSuccess: (result) => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.users });
+      const firstError = result.errors[0];
+      toast.success(
+        `Bulk upload finished: ${result.successful} created, ${result.failed} failed.`,
+      );
+      if (firstError?.error) {
+        toast.message(
+          `First error (row ${firstError.row ?? "?"}): ${firstError.error}`,
+        );
+      }
+    },
+    onError: (error) => {
+      toast.error(
+        error instanceof Error ? error.message : "Unable to upload users CSV.",
+      );
+    },
+  });
+
+  return (
+    <>
+      <Button
+        type="button"
+        variant="outline"
+        disabled={uploadMutation.isPending}
+        onClick={() => fileInputRef.current?.click()}
+      >
+        <Upload className="size-4" />
+        {uploadMutation.isPending ? "Uploading" : "Bulk upload users"}
+      </Button>
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".csv,text/csv"
+        className="hidden"
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = "";
+          if (file) {
+            uploadMutation.mutate(file);
+          }
+        }}
+      />
+    </>
+  );
+}
+
 export default function UsersPage() {
   const [roleFilter, setRoleFilter] = React.useState("");
   const [selectedUserId, setSelectedUserId] = React.useState<string>();
@@ -462,6 +516,7 @@ export default function UsersPage() {
         description="Search, review, and manage platform user accounts."
         queryKey={queryKeys.users}
         schema={userInputSchema}
+        headerActions={<UserBulkUploadActions />}
         fields={[
           { name: "name", label: "Name" },
           { name: "email", label: "Email", type: "email" },

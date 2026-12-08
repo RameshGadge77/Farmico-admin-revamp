@@ -98,6 +98,7 @@ type ResourcePageProps<TRecord extends { id: string }, TInput extends Record<str
   renderRowActions?: (record: TRecord) => React.ReactNode;
   onRowClick?: (record: TRecord) => void;
   getDefaults?: (record?: TRecord) => Partial<TInput>;
+  headerActions?: React.ReactNode;
   exportCsv?: {
     filenamePrefix: string;
     buildRows: (records: TRecord[]) => CsvRow[];
@@ -312,6 +313,7 @@ export function ResourcePage<
   renderRowActions,
   onRowClick,
   getDefaults,
+  headerActions,
   exportCsv,
 }: ResourcePageProps<TRecord, TInput>) {
   const queryClient = useQueryClient();
@@ -460,6 +462,7 @@ export function ResourcePage<
           <p className="max-w-2xl text-sm leading-6 text-muted">{description}</p>
         </div>
         <div className="flex flex-wrap gap-2">
+          {headerActions}
           {exportCsv ? (
             <Button
               variant="outline"
