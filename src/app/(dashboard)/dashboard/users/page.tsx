@@ -39,10 +39,25 @@ import {
   userInputSchema,
   usersEndpoint,
   type UserDetail,
+  type UserInput,
   type UserRecord,
 } from "@/lib/api/endpoints/users";
 import { type CsvRow } from "@/lib/csv";
 import { queryKeys } from "@/lib/queries/keys";
+
+type MarketplaceLicenseType = NonNullable<UserInput["licenseType"]>;
+
+function toMarketplaceLicenseType(value: unknown): MarketplaceLicenseType {
+  if (
+    value === "basic" ||
+    value === "premium" ||
+    value === "enterprise" ||
+    value === "broker"
+  ) {
+    return value;
+  }
+  return "";
+}
 
 function buildUserCsvRows(users: UserRecord[]): CsvRow[] {
   return users.map((record) => ({
@@ -609,24 +624,15 @@ export default function UsersPage() {
           filenamePrefix: "users",
           buildRows: buildUserCsvRows,
         }}
-        getDefaults={(record) => {
-          const licenseType = record?.licenseType;
-          return {
-            name: record?.name ?? "",
-            email: record?.email ?? "",
-            phone: record?.phone ?? "",
-            password: "",
-            licenseType:
-              licenseType === "basic" ||
-              licenseType === "premium" ||
-              licenseType === "enterprise" ||
-              licenseType === "broker"
-                ? licenseType
-                : "",
-            role: record?.role ?? "user",
-            status: record?.status ?? "pending",
-          };
-        }}
+        getDefaults={(record): Partial<UserInput> => ({
+          name: record?.name ?? "",
+          email: record?.email ?? "",
+          phone: record?.phone ?? "",
+          password: "",
+          licenseType: toMarketplaceLicenseType(record?.licenseType),
+          role: record?.role ?? "user",
+          status: record?.status ?? "pending",
+        })}
       />
 
       <UserDetailsDialog
