@@ -523,8 +523,6 @@ export default function UsersPage() {
           {
             name: "phone",
             label: "Phone",
-            showInCreate: false,
-            showInEdit: false,
             render: (record) => record.phone || "—",
           },
           {
@@ -535,22 +533,29 @@ export default function UsersPage() {
             showInEdit: false,
           },
           {
-            name: "role",
+            name: "licenseType",
             label: "Role",
+            type: "select",
+            options: [
+              { label: "Buyer", value: "basic" },
+              { label: "Seller", value: "premium" },
+              { label: "Buyer + Seller", value: "enterprise" },
+              { label: "Broker", value: "broker" },
+            ],
+            render: (record) => record.license || "—",
+          },
+          {
+            name: "role",
+            label: "Admin access",
             type: "select",
             showInTable: false,
             showInEdit: false,
+            showInCreate: false,
             options: [
               { label: "User", value: "user" },
               { label: "Admin", value: "admin" },
               { label: "Super Admin", value: "super_admin" },
             ],
-          },
-          {
-            name: "license",
-            label: "License",
-            showInCreate: false,
-            showInEdit: false,
           },
           {
             name: "availableFunds",
@@ -605,7 +610,9 @@ export default function UsersPage() {
         getDefaults={(record) => ({
           name: record?.name ?? "",
           email: record?.email ?? "",
+          phone: record?.phone ?? "",
           password: "",
+          licenseType: record?.licenseType ?? "",
           role: record?.role ?? "user",
           status: record?.status ?? "pending",
         })}

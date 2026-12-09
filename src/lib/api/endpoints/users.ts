@@ -165,15 +165,37 @@ function getAvailableFunds(record: {
   return 0;
 }
 
+function withLicenseFields<T extends {
+  activeLicense?: unknown;
+  licenses?: unknown;
+  activeFund?: unknown;
+  fundDetails?: unknown;
+  availableFunds?: unknown;
+}>(record: T) {
+  const active = getActiveLicense(record);
+  const licenseTypeRaw =
+    typeof active?.type === "string" ? active.type.toLowerCase() : "";
+  const licenseType =
+    licenseTypeRaw === "basic" ||
+    licenseTypeRaw === "premium" ||
+    licenseTypeRaw === "enterprise" ||
+    licenseTypeRaw === "broker"
+      ? licenseTypeRaw
+      : "";
+
+  return {
+    ...record,
+    license: getLicenseText(record),
+    licenseCategory: getLicenseCategory(record),
+    licenseType,
+    availableFunds: getAvailableFunds(record),
+  };
+}
+
 export const userSchema = z.preprocess(
   normalizeMongoId,
   userObjectSchema.passthrough(),
-).transform((record) => ({
-  ...record,
-  license: getLicenseText(record),
-  licenseCategory: getLicenseCategory(record),
-  availableFunds: getAvailableFunds(record),
-}));
+).transform((record) => withLicenseFields(record));
 
 export const pendingUserSchema = z.preprocess(
   normalizeMongoId,
@@ -213,12 +235,7 @@ export const userDetailSchema = z.preprocess(
       approvedBy: z.unknown().optional(),
     })
     .passthrough(),
-).transform((record) => ({
-  ...record,
-  license: getLicenseText(record),
-  licenseCategory: getLicenseCategory(record),
-  availableFunds: getAvailableFunds(record),
-}));
+).transform((record) => withLicenseFields(record));
 
 export const fundRequestSchema = z
   .preprocess((value) => {
@@ -296,10 +313,19 @@ export const fundRequestSchema = z
 
 export const userInputSchema = z.object({
   name: z.string().min(2, "User name is required."),
-  email: z.email("Enter a valid email."),
+  email: z
+    .union([z.literal(""), z.email("Enter a valid email.")])
+    .optional()
+    .default(""),
+  phone: z.string().optional().or(z.literal("")),
   password: z
     .string()
     .min(6, "Password must be at least 6 characters.")
+    .optional()
+    .or(z.literal("")),
+  /** Marketplace role (maps to license type). */
+  licenseType: z
+    .enum(["basic", "premium", "enterprise", "broker"])
     .optional()
     .or(z.literal("")),
   role: z.enum(["user", "admin", "super_admin"]).default("user"),
@@ -401,15 +427,33 @@ export const usersEndpoint = {
   async create(payload: UserInput) {
     const body = {
       name: payload.name,
-      email: payload.email,
-      password: payload.password,
+      email: payload.email || undefined,
+      phone: payload.phone || undefined,
+      password: payload.password || undefined,
       role: payload.role,
+      ...(payload.licenseType
+        ? { licenseType: payload.licenseType }
+        : {}),
     };
     const response = await apiClient.post<unknown, typeof body>("/users", body);
     return mutationResponseSchema.parse(response);
   },
-  async update() {
-    throw new Error("Admin user profile updates are not exposed by the backend.");
+  async update(id: string, payload: Partial<UserInput>) {
+    const body = {
+      ...(payload.name !== undefined ? { name: payload.name } : {}),
+      ...(payload.email !== undefined ? { email: payload.email || undefined } : {}),
+      ...(payload.phone !== undefined ? { phone: payload.phone || "" } : {}),
+      ...(payload.password ? { password: payload.password } : {}),
+      ...(payload.licenseType
+        ? { licenseType: payload.licenseType }
+        : {}),
+      ...(payload.role !== undefined ? { role: payload.role } : {}),
+    };
+    const response = await apiClient.put<unknown, typeof body>(
+      `/users/${encodeURIComponent(id)}`,
+      body,
+    );
+    return mutationResponseSchema.passthrough().parse(response);
   },
   async remove(id: string) {
     const response = await apiClient.delete<unknown>(`/users/${encodeURIComponent(id)}`);
