@@ -516,7 +516,9 @@ export default function UsersPage() {
         description="Search, review, and manage platform user accounts."
         queryKey={queryKeys.users}
         schema={userInputSchema}
-        headerActions={<UserBulkUploadActions />}
+        // Temporarily hide bulk upload
+        // headerActions={<UserBulkUploadActions />}
+        headerActions={null}
         fields={[
           { name: "name", label: "Name" },
           { name: "email", label: "Email", type: "email" },

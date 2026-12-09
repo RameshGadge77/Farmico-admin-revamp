@@ -355,7 +355,9 @@ export default function CreateSkuPage() {
       description="Create and configure new stock keeping units. Lot No. is stored as receipt ID."
       queryKey={queryKeys.skus}
       schema={skuInputSchema}
-      headerActions={<SkuBulkUploadActions />}
+      // Temporarily hide bulk upload
+      // headerActions={<SkuBulkUploadActions />}
+      headerActions={null}
       fields={[
         { name: "receiptId", label: "Lot No." },
         {
