@@ -609,15 +609,24 @@ export default function UsersPage() {
           filenamePrefix: "users",
           buildRows: buildUserCsvRows,
         }}
-        getDefaults={(record) => ({
-          name: record?.name ?? "",
-          email: record?.email ?? "",
-          phone: record?.phone ?? "",
-          password: "",
-          licenseType: record?.licenseType ?? "",
-          role: record?.role ?? "user",
-          status: record?.status ?? "pending",
-        })}
+        getDefaults={(record) => {
+          const licenseType = record?.licenseType;
+          return {
+            name: record?.name ?? "",
+            email: record?.email ?? "",
+            phone: record?.phone ?? "",
+            password: "",
+            licenseType:
+              licenseType === "basic" ||
+              licenseType === "premium" ||
+              licenseType === "enterprise" ||
+              licenseType === "broker"
+                ? licenseType
+                : "",
+            role: record?.role ?? "user",
+            status: record?.status ?? "pending",
+          };
+        }}
       />
 
       <UserDetailsDialog
