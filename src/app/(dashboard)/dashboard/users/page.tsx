@@ -9,6 +9,7 @@ import {
   Phone,
   ShieldCheck,
   ShieldX,
+  Upload,
   User,
   Wallet,
 } from "lucide-react";
@@ -38,10 +39,25 @@ import {
   userInputSchema,
   usersEndpoint,
   type UserDetail,
+  type UserInput,
   type UserRecord,
 } from "@/lib/api/endpoints/users";
 import { type CsvRow } from "@/lib/csv";
 import { queryKeys } from "@/lib/queries/keys";
+
+type MarketplaceLicenseType = NonNullable<UserInput["licenseType"]>;
+
+function toMarketplaceLicenseType(value: unknown): MarketplaceLicenseType {
+  if (
+    value === "basic" ||
+    value === "premium" ||
+    value === "enterprise" ||
+    value === "broker"
+  ) {
+    return value;
+  }
+  return "";
+}
 
 function buildUserCsvRows(users: UserRecord[]): CsvRow[] {
   return users.map((record) => ({
@@ -451,6 +467,59 @@ const userRoleFilterOptions = [
   { label: "Brokers", value: "broker" },
 ];
 
+function UserBulkUploadActions() {
+  const queryClient = useQueryClient();
+  const fileInputRef = React.useRef<HTMLInputElement>(null);
+
+  const uploadMutation = useMutation({
+    mutationFn: (file: File) => usersEndpoint.bulkUpload(file),
+    onSuccess: (result) => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.users });
+      const firstError = result.errors[0];
+      toast.success(
+        `Bulk upload finished: ${result.successful} created, ${result.failed} failed.`,
+      );
+      if (firstError?.error) {
+        toast.message(
+          `First error (row ${firstError.row ?? "?"}): ${firstError.error}`,
+        );
+      }
+    },
+    onError: (error) => {
+      toast.error(
+        error instanceof Error ? error.message : "Unable to upload users CSV.",
+      );
+    },
+  });
+
+  return (
+    <>
+      <Button
+        type="button"
+        variant="outline"
+        disabled={uploadMutation.isPending}
+        onClick={() => fileInputRef.current?.click()}
+      >
+        <Upload className="size-4" />
+        {uploadMutation.isPending ? "Uploading" : "Bulk upload users"}
+      </Button>
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".csv,text/csv"
+        className="hidden"
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = "";
+          if (file) {
+            uploadMutation.mutate(file);
+          }
+        }}
+      />
+    </>
+  );
+}
+
 export default function UsersPage() {
   const [roleFilter, setRoleFilter] = React.useState("");
   const [selectedUserId, setSelectedUserId] = React.useState<string>();
@@ -462,14 +531,15 @@ export default function UsersPage() {
         description="Search, review, and manage platform user accounts."
         queryKey={queryKeys.users}
         schema={userInputSchema}
+        // Temporarily hide bulk upload
+        // headerActions={<UserBulkUploadActions />}
+        headerActions={null}
         fields={[
           { name: "name", label: "Name" },
           { name: "email", label: "Email", type: "email" },
           {
             name: "phone",
             label: "Phone",
-            showInCreate: false,
-            showInEdit: false,
             render: (record) => record.phone || "—",
           },
           {
@@ -480,22 +550,29 @@ export default function UsersPage() {
             showInEdit: false,
           },
           {
-            name: "role",
+            name: "licenseType",
             label: "Role",
+            type: "select",
+            options: [
+              { label: "Buyer", value: "basic" },
+              { label: "Seller", value: "premium" },
+              { label: "Buyer + Seller", value: "enterprise" },
+              { label: "Broker", value: "broker" },
+            ],
+            render: (record) => record.license || "—",
+          },
+          {
+            name: "role",
+            label: "Admin access",
             type: "select",
             showInTable: false,
             showInEdit: false,
+            showInCreate: false,
             options: [
               { label: "User", value: "user" },
               { label: "Admin", value: "admin" },
               { label: "Super Admin", value: "super_admin" },
             ],
-          },
-          {
-            name: "license",
-            label: "License",
-            showInCreate: false,
-            showInEdit: false,
           },
           {
             name: "availableFunds",
@@ -547,10 +624,12 @@ export default function UsersPage() {
           filenamePrefix: "users",
           buildRows: buildUserCsvRows,
         }}
-        getDefaults={(record) => ({
+        getDefaults={(record): Partial<UserInput> => ({
           name: record?.name ?? "",
           email: record?.email ?? "",
+          phone: record?.phone ?? "",
           password: "",
+          licenseType: toMarketplaceLicenseType(record?.licenseType),
           role: record?.role ?? "user",
           status: record?.status ?? "pending",
         })}

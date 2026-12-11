@@ -1,11 +1,40 @@
 import { z } from "zod";
 
-import { apiClient } from "@/lib/api/client";
+import { apiClient, axiosClient } from "@/lib/api/client";
 import {
   ADMIN_LIST_PARAMS,
   mutationResponseSchema,
   parseApiList,
 } from "@/lib/api/schemas";
+
+export const bulkUploadResponseSchema = z.object({
+  totalProcessed: z.number().catch(0),
+  successful: z.number().catch(0),
+  failed: z.number().catch(0),
+  errors: z
+    .array(
+      z.object({
+        row: z.number().optional(),
+        email: z.string().optional(),
+        error: z.string().optional(),
+      }),
+    )
+    .catch([]),
+  createdUsers: z
+    .array(
+      z
+        .object({
+          name: z.string().optional(),
+          email: z.string().optional(),
+          role: z.string().optional(),
+          companyName: z.string().optional(),
+        })
+        .passthrough(),
+    )
+    .catch([]),
+});
+
+export type BulkUploadResponse = z.infer<typeof bulkUploadResponseSchema>;
 
 const userObjectSchema = z.object({
   id: z.union([z.string(), z.number()]).transform(String),
@@ -136,15 +165,37 @@ function getAvailableFunds(record: {
   return 0;
 }
 
+function withLicenseFields<T extends {
+  activeLicense?: unknown;
+  licenses?: unknown;
+  activeFund?: unknown;
+  fundDetails?: unknown;
+  availableFunds?: unknown;
+}>(record: T) {
+  const active = getActiveLicense(record);
+  const licenseTypeRaw =
+    typeof active?.type === "string" ? active.type.toLowerCase() : "";
+  const licenseType =
+    licenseTypeRaw === "basic" ||
+    licenseTypeRaw === "premium" ||
+    licenseTypeRaw === "enterprise" ||
+    licenseTypeRaw === "broker"
+      ? licenseTypeRaw
+      : "";
+
+  return {
+    ...record,
+    license: getLicenseText(record),
+    licenseCategory: getLicenseCategory(record),
+    licenseType,
+    availableFunds: getAvailableFunds(record),
+  };
+}
+
 export const userSchema = z.preprocess(
   normalizeMongoId,
   userObjectSchema.passthrough(),
-).transform((record) => ({
-  ...record,
-  license: getLicenseText(record),
-  licenseCategory: getLicenseCategory(record),
-  availableFunds: getAvailableFunds(record),
-}));
+).transform((record) => withLicenseFields(record));
 
 export const pendingUserSchema = z.preprocess(
   normalizeMongoId,
@@ -184,12 +235,7 @@ export const userDetailSchema = z.preprocess(
       approvedBy: z.unknown().optional(),
     })
     .passthrough(),
-).transform((record) => ({
-  ...record,
-  license: getLicenseText(record),
-  licenseCategory: getLicenseCategory(record),
-  availableFunds: getAvailableFunds(record),
-}));
+).transform((record) => withLicenseFields(record));
 
 export const fundRequestSchema = z
   .preprocess((value) => {
@@ -267,10 +313,19 @@ export const fundRequestSchema = z
 
 export const userInputSchema = z.object({
   name: z.string().min(2, "User name is required."),
-  email: z.email("Enter a valid email."),
+  email: z
+    .union([z.literal(""), z.email("Enter a valid email.")])
+    .optional()
+    .default(""),
+  phone: z.string().optional().or(z.literal("")),
   password: z
     .string()
     .min(6, "Password must be at least 6 characters.")
+    .optional()
+    .or(z.literal("")),
+  /** Marketplace role (maps to license type). */
+  licenseType: z
+    .enum(["basic", "premium", "enterprise", "broker"])
     .optional()
     .or(z.literal("")),
   role: z.enum(["user", "admin", "super_admin"]).default("user"),
@@ -372,15 +427,33 @@ export const usersEndpoint = {
   async create(payload: UserInput) {
     const body = {
       name: payload.name,
-      email: payload.email,
-      password: payload.password,
+      email: payload.email || undefined,
+      phone: payload.phone || undefined,
+      password: payload.password || undefined,
       role: payload.role,
+      ...(payload.licenseType
+        ? { licenseType: payload.licenseType }
+        : {}),
     };
     const response = await apiClient.post<unknown, typeof body>("/users", body);
     return mutationResponseSchema.parse(response);
   },
-  async update() {
-    throw new Error("Admin user profile updates are not exposed by the backend.");
+  async update(id: string, payload: Partial<UserInput>) {
+    const body = {
+      ...(payload.name !== undefined ? { name: payload.name } : {}),
+      ...(payload.email !== undefined ? { email: payload.email || undefined } : {}),
+      ...(payload.phone !== undefined ? { phone: payload.phone || "" } : {}),
+      ...(payload.password ? { password: payload.password } : {}),
+      ...(payload.licenseType
+        ? { licenseType: payload.licenseType }
+        : {}),
+      ...(payload.role !== undefined ? { role: payload.role } : {}),
+    };
+    const response = await apiClient.put<unknown, typeof body>(
+      `/users/${encodeURIComponent(id)}`,
+      body,
+    );
+    return mutationResponseSchema.passthrough().parse(response);
   },
   async remove(id: string) {
     const response = await apiClient.delete<unknown>(`/users/${encodeURIComponent(id)}`);
@@ -398,6 +471,20 @@ export const usersEndpoint = {
       `/users/${encodeURIComponent(id)}/unban`,
     );
     return mutationResponseSchema.parse(response);
+  },
+  async bulkUpload(file: File) {
+    const formData = new FormData();
+    formData.append("csvFile", file);
+    const response = await axiosClient.post<unknown>(
+      "/users/bulk-upload",
+      formData,
+      {
+        headers: { "Content-Type": "multipart/form-data" },
+        // Bulk import can take minutes for large CSVs (bcrypt + license grants).
+        timeout: 5 * 60 * 1000,
+      },
+    );
+    return bulkUploadResponseSchema.parse(response.data);
   },
 };
 
