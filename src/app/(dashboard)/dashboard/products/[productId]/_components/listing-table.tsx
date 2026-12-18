@@ -426,7 +426,7 @@ function MediaDetailsDialog({
                 <p className="mt-1 text-xs text-muted">
                   Seller declared values are never overwritten. Enter FARMICO
                   verified values for every applicable field, then press{" "}
-                  <span className="font-semibold text-foreground">Verified</span>
+                  <span className="font-semibold text-foreground">Verify</span>
                   . Approval stays locked until lot information is verified.
                 </p>
                 {lotVerified ? (
@@ -437,7 +437,7 @@ function MediaDetailsDialog({
                 ) : (
                   <p className="mt-2 text-xs font-medium text-amber-700">
                     Not verified yet. Fill all FARMICO Verified values and press
-                    Verified before approving.
+                    Verify before approving.
                   </p>
                 )}
               </div>
@@ -585,7 +585,9 @@ function MediaDetailsDialog({
                 >
                   {verifyMutation.isPending
                     ? "Verifying…"
-                    : "Verified"}
+                    : lotVerified
+                      ? "Verified"
+                      : "Verify"}
                 </Button>
                 {lotVerified ? (
                   <p className="self-center text-xs font-semibold text-emerald-700">
